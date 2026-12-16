@@ -1,0 +1,1080 @@
+{
+ "_nota": "Datos FICTICIOS para el modo demostración (se pueden publicar). Los reales van en demo-data.local.json, que no se sube a GitHub.",
+ "generado": "2026-12-16",
+ "bodegas": [
+  {
+   "id": "BO-000001",
+   "nombre": "BODEGA IMAX",
+   "tipo": "propia",
+   "tercero_id": "",
+   "activa": true
+  },
+  {
+   "id": "BO-000002",
+   "nombre": "BODEGA UNICENTRO",
+   "tipo": "propia",
+   "tercero_id": "",
+   "activa": true
+  },
+  {
+   "id": "BO-000003",
+   "nombre": "CONSIGNACIÓN - CLIENTE BETA",
+   "tipo": "consignacion",
+   "tercero_id": "TE-000003",
+   "activa": true
+  },
+  {
+   "id": "BO-000004",
+   "nombre": "CONSIGNACIÓN - CLIENTE GAMA",
+   "tipo": "consignacion",
+   "tercero_id": "TE-000004",
+   "activa": true
+  }
+ ],
+ "equipos": [
+  {
+   "id": "EQ-000001",
+   "imei": "352601815908305",
+   "producto": "IPHONE 16 PRO MAX 256GB",
+   "procedencia": "usado",
+   "bateria_pct": 91,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-12-10",
+   "costo_total": 3620000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000002",
+   "imei": "353186091390997",
+   "producto": "IPHONE 17 PRO MAX 256GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-11-20",
+   "costo_total": 4950000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000003",
+   "imei": "350824628194820",
+   "producto": "IPHONE 17 PRO 256GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-12-09",
+   "costo_total": 4345000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000004",
+   "imei": "353518190937866",
+   "producto": "IPAD AIR M3 128GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-10-27",
+   "costo_total": 2620000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000005",
+   "imei": "359754323194877",
+   "producto": "IPHONE 15 128GB",
+   "procedencia": "usado",
+   "bateria_pct": 88,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-10-20",
+   "costo_total": 2145000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000006",
+   "imei": "354911862527603",
+   "producto": "IPHONE 15 128GB",
+   "procedencia": "usado",
+   "bateria_pct": 80,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-11-03",
+   "costo_total": 2145000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000007",
+   "imei": "355559797114713",
+   "producto": "IPAD AIR M3 128GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-12-12",
+   "costo_total": 2645000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000008",
+   "imei": "354974650752916",
+   "producto": "APPLE WATCH SERIES 11 46MM",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-11-14",
+   "costo_total": 1500000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000009",
+   "imei": "354236671276840",
+   "producto": "IPHONE 17 PRO 256GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-10-20",
+   "costo_total": 4300000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000010",
+   "imei": "356846563212238",
+   "producto": "MACBOOK AIR M4 13",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-11-03",
+   "costo_total": 4100000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000011",
+   "imei": "357924402685994",
+   "producto": "IPHONE 17 PRO MAX 256GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-11-25",
+   "costo_total": 4950000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000012",
+   "imei": "358907866661766",
+   "producto": "APPLE WATCH SERIES 11 46MM",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-12-12",
+   "costo_total": 1500000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000013",
+   "imei": "353721590109280",
+   "producto": "IPHONE 17 PRO MAX 256GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-12-09",
+   "costo_total": 4970000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000014",
+   "imei": "350139624595718",
+   "producto": "IPAD AIR M3 128GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-12-08",
+   "costo_total": 2620000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000015",
+   "imei": "357741215472802",
+   "producto": "IPHONE 15 128GB",
+   "procedencia": "usado",
+   "bateria_pct": 94,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-12-02",
+   "costo_total": 2120000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000016",
+   "imei": "358084148525381",
+   "producto": "IPHONE 17 PRO 256GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-11-11",
+   "costo_total": 4345000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000017",
+   "imei": "353933633875005",
+   "producto": "IPHONE 16 PRO MAX 256GB",
+   "procedencia": "usado",
+   "bateria_pct": 86,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-10-26",
+   "costo_total": 3620000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000018",
+   "imei": "353957551313731",
+   "producto": "IPHONE 16 PRO MAX 256GB",
+   "procedencia": "usado",
+   "bateria_pct": 84,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-11-24",
+   "costo_total": 3620000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000019",
+   "imei": "359075116372656",
+   "producto": "IPAD AIR M3 128GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-12-10",
+   "costo_total": 2645000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000020",
+   "imei": "357612220297296",
+   "producto": "IPHONE 15 128GB",
+   "procedencia": "usado",
+   "bateria_pct": 93,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-10-24",
+   "costo_total": 2145000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000021",
+   "imei": "352882001826333",
+   "producto": "IPHONE 16 PRO MAX 256GB",
+   "procedencia": "usado",
+   "bateria_pct": 86,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-12-14",
+   "costo_total": 3600000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000022",
+   "imei": "358395486205794",
+   "producto": "IPHONE 16 PRO MAX 256GB",
+   "procedencia": "usado",
+   "bateria_pct": 94,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-10-24",
+   "costo_total": 3620000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000023",
+   "imei": "358282880729027",
+   "producto": "MACBOOK AIR M4 13",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-12-04",
+   "costo_total": 4100000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000024",
+   "imei": "359180588871803",
+   "producto": "IPHONE 15 128GB",
+   "procedencia": "usado",
+   "bateria_pct": 84,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-11-30",
+   "costo_total": 2120000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000025",
+   "imei": "351878017598982",
+   "producto": "IPHONE 17 PRO MAX 256GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-12-03",
+   "costo_total": 4995000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000026",
+   "imei": "357887838483724",
+   "producto": "IPHONE 16 PRO MAX 256GB",
+   "procedencia": "usado",
+   "bateria_pct": 81,
+   "bodega_id": "BO-000001",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-11-19",
+   "costo_total": 3620000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000027",
+   "imei": "357513613412528",
+   "producto": "IPHONE 16 PRO MAX 256GB",
+   "procedencia": "usado",
+   "bateria_pct": 82,
+   "bodega_id": "BO-000001",
+   "estado": "reparacion",
+   "fecha_ingreso": "2026-11-29",
+   "costo_total": 3620000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000028",
+   "imei": "353167232686568",
+   "producto": "IPHONE 16 PRO MAX 256GB",
+   "procedencia": "usado",
+   "bateria_pct": 89,
+   "bodega_id": "BO-000001",
+   "estado": "reparacion",
+   "fecha_ingreso": "2026-12-03",
+   "costo_total": 3620000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000029",
+   "imei": "351505877065899",
+   "producto": "IPHONE 16 PRO MAX 256GB",
+   "procedencia": "usado",
+   "bateria_pct": 94,
+   "bodega_id": "BO-000001",
+   "estado": "reparacion",
+   "fecha_ingreso": "2026-11-27",
+   "costo_total": 3600000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000030",
+   "imei": "351311440242648",
+   "producto": "IPHONE 16 PRO MAX 256GB",
+   "procedencia": "usado",
+   "bateria_pct": 82,
+   "bodega_id": "BO-000001",
+   "estado": "reparacion",
+   "fecha_ingreso": "2026-11-20",
+   "costo_total": 3645000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000031",
+   "imei": "359751402614015",
+   "producto": "IPAD AIR M3 128GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000002",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-10-25",
+   "costo_total": 2620000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000032",
+   "imei": "359314170586491",
+   "producto": "IPHONE 17 PRO MAX 256GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000002",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-12-07",
+   "costo_total": 4950000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000033",
+   "imei": "353124023448344",
+   "producto": "IPAD AIR M3 128GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000002",
+   "estado": "disponible",
+   "fecha_ingreso": "2026-11-17",
+   "costo_total": 2645000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000034",
+   "imei": "352450400088382",
+   "producto": "IPHONE 17 PRO MAX 256GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000003",
+   "estado": "consignado",
+   "fecha_ingreso": "2026-12-13",
+   "costo_total": 4970000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000035",
+   "imei": "353716786843353",
+   "producto": "IPHONE 17 PRO 256GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000003",
+   "estado": "consignado",
+   "fecha_ingreso": "2026-12-12",
+   "costo_total": 4300000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000036",
+   "imei": "352650201462013",
+   "producto": "IPHONE 17 PRO MAX 256GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000004",
+   "estado": "consignado",
+   "fecha_ingreso": "2026-12-08",
+   "costo_total": 4995000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  },
+  {
+   "id": "EQ-000037",
+   "imei": "356849340722479",
+   "producto": "IPHONE 17 PRO 256GB",
+   "procedencia": "nuevo",
+   "bateria_pct": 100,
+   "bodega_id": "BO-000004",
+   "estado": "consignado",
+   "fecha_ingreso": "2026-12-01",
+   "costo_total": 4300000,
+   "proveedor_id": "TE-000006",
+   "nota": ""
+  }
+ ],
+ "terceros": [
+  {
+   "id": "TE-000001",
+   "nombre": "CLIENTE SOCIO DEMO",
+   "tipo": "cliente,socio",
+   "nivel_precio": "SOCIO",
+   "ciudad": "Bogotá"
+  },
+  {
+   "id": "TE-000002",
+   "nombre": "CLIENTE ALFA",
+   "tipo": "cliente",
+   "nivel_precio": "A",
+   "ciudad": "Bogotá"
+  },
+  {
+   "id": "TE-000003",
+   "nombre": "CLIENTE BETA",
+   "tipo": "cliente",
+   "nivel_precio": "B",
+   "ciudad": "Cali"
+  },
+  {
+   "id": "TE-000004",
+   "nombre": "CLIENTE GAMA",
+   "tipo": "cliente",
+   "nivel_precio": "C",
+   "ciudad": "Medellín"
+  },
+  {
+   "id": "TE-000005",
+   "nombre": "CLIENTE DELTA",
+   "tipo": "cliente",
+   "nivel_precio": "B",
+   "ciudad": "Bogotá"
+  },
+  {
+   "id": "TE-000006",
+   "nombre": "PROVEEDOR USA DEMO",
+   "tipo": "proveedor",
+   "nivel_precio": "",
+   "ciudad": "Miami"
+  },
+  {
+   "id": "TE-000007",
+   "nombre": "SERVICIO TÉCNICO DEMO",
+   "tipo": "proveedor",
+   "nivel_precio": "",
+   "ciudad": "Bogotá"
+  }
+ ],
+ "cartera": [
+  {
+   "tercero_id": "TE-000002",
+   "nombre": "CLIENTE ALFA",
+   "nivel": "A",
+   "saldo": 33000000,
+   "dias": 45,
+   "semaforo": "rojo",
+   "facturas": [
+    {
+     "id": "VE-000001",
+     "numero": "501",
+     "fecha": "2026-11-01",
+     "dias": 45,
+     "total_cop": 30000000,
+     "abonado": 12000000,
+     "saldo": 18000000,
+     "semaforo": "rojo",
+     "observacion": ""
+    },
+    {
+     "id": "VE-000002",
+     "numero": "502",
+     "fecha": "2026-12-08",
+     "dias": 8,
+     "total_cop": 15000000,
+     "abonado": 0,
+     "saldo": 15000000,
+     "semaforo": "verde",
+     "observacion": ""
+    }
+   ]
+  },
+  {
+   "tercero_id": "TE-000005",
+   "nombre": "CLIENTE DELTA",
+   "nivel": "B",
+   "saldo": 12100000,
+   "dias": 20,
+   "semaforo": "amarillo",
+   "facturas": [
+    {
+     "id": "VE-000003",
+     "numero": "503",
+     "fecha": "2026-11-26",
+     "dias": 20,
+     "total_cop": 9800000,
+     "abonado": 2000000,
+     "saldo": 7800000,
+     "semaforo": "amarillo",
+     "observacion": ""
+    },
+    {
+     "id": "VE-000004",
+     "numero": "504",
+     "fecha": "",
+     "dias": null,
+     "total_cop": 4300000,
+     "abonado": 0,
+     "saldo": 4300000,
+     "semaforo": "amarillo",
+     "observacion": "fecha por confirmar"
+    }
+   ]
+  },
+  {
+   "tercero_id": "TE-000001",
+   "nombre": "CLIENTE SOCIO DEMO",
+   "nivel": "SOCIO",
+   "saldo": 38000000,
+   "dias": 3,
+   "semaforo": "verde",
+   "facturas": [
+    {
+     "id": "VE-000005",
+     "numero": "505",
+     "fecha": "2026-12-13",
+     "dias": 3,
+     "total_cop": 48000000,
+     "abonado": 10000000,
+     "saldo": 38000000,
+     "semaforo": "verde",
+     "observacion": ""
+    }
+   ]
+  },
+  {
+   "tercero_id": "TE-000004",
+   "nombre": "CLIENTE GAMA",
+   "nivel": "C",
+   "saldo": 200000,
+   "dias": 33,
+   "semaforo": "rojo",
+   "facturas": [
+    {
+     "id": "VE-000006",
+     "numero": "506",
+     "fecha": "2026-11-13",
+     "dias": 33,
+     "total_cop": 7200000,
+     "abonado": 7000000,
+     "saldo": 200000,
+     "semaforo": "rojo",
+     "observacion": ""
+    }
+   ]
+  }
+ ],
+ "consignaciones": [
+  {
+   "id": "CO-000001",
+   "imei": "352450400088382",
+   "producto": "IPHONE 17 PRO MAX 256GB",
+   "tercero": "CLIENTE BETA",
+   "fecha_entrega": "2026-12-16",
+   "dias": 0,
+   "precio_pactado": 5220000,
+   "abonado": 0,
+   "saldo": 5220000,
+   "semaforo": "verde"
+  },
+  {
+   "id": "CO-000002",
+   "imei": "353716786843353",
+   "producto": "IPHONE 17 PRO 256GB",
+   "tercero": "CLIENTE BETA",
+   "fecha_entrega": "2026-12-15",
+   "dias": 1,
+   "precio_pactado": 4550000,
+   "abonado": 1000000,
+   "saldo": 3550000,
+   "semaforo": "amarillo"
+  },
+  {
+   "id": "CO-000003",
+   "imei": "352650201462013",
+   "producto": "IPHONE 17 PRO MAX 256GB",
+   "tercero": "CLIENTE GAMA",
+   "fecha_entrega": "2026-12-11",
+   "dias": 5,
+   "precio_pactado": 5245000,
+   "abonado": 0,
+   "saldo": 5245000,
+   "semaforo": "rojo"
+  },
+  {
+   "id": "CO-000004",
+   "imei": "356849340722479",
+   "producto": "IPHONE 17 PRO 256GB",
+   "tercero": "CLIENTE GAMA",
+   "fecha_entrega": "2026-12-04",
+   "dias": 12,
+   "precio_pactado": 4550000,
+   "abonado": 1000000,
+   "saldo": 3550000,
+   "semaforo": "rojo"
+  }
+ ],
+ "movimientos": [
+  {
+   "equipo_id": "EQ-000001",
+   "fecha": "2026-12-10 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000002",
+   "fecha": "2026-11-20 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000003",
+   "fecha": "2026-12-09 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000004",
+   "fecha": "2026-10-27 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000005",
+   "fecha": "2026-10-20 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000006",
+   "fecha": "2026-11-03 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000007",
+   "fecha": "2026-12-12 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000008",
+   "fecha": "2026-11-14 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000009",
+   "fecha": "2026-10-20 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000010",
+   "fecha": "2026-11-03 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000011",
+   "fecha": "2026-11-25 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000012",
+   "fecha": "2026-12-12 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000013",
+   "fecha": "2026-12-09 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000014",
+   "fecha": "2026-12-08 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000015",
+   "fecha": "2026-12-02 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000016",
+   "fecha": "2026-11-11 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000017",
+   "fecha": "2026-10-26 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000018",
+   "fecha": "2026-11-24 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000019",
+   "fecha": "2026-12-10 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000020",
+   "fecha": "2026-10-24 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000021",
+   "fecha": "2026-12-14 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000022",
+   "fecha": "2026-10-24 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000023",
+   "fecha": "2026-12-04 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000024",
+   "fecha": "2026-11-30 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000025",
+   "fecha": "2026-12-03 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000026",
+   "fecha": "2026-11-19 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000027",
+   "fecha": "2026-11-29 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000028",
+   "fecha": "2026-12-03 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000029",
+   "fecha": "2026-11-27 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000030",
+   "fecha": "2026-11-20 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000031",
+   "fecha": "2026-10-25 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000031",
+   "fecha": "2026-12-10 15:20",
+   "tipo": "traslado",
+   "origen": "BODEGA IMAX",
+   "destino": "BODEGA UNICENTRO",
+   "usuario": "cfcordoba15@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000032",
+   "fecha": "2026-12-07 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000032",
+   "fecha": "2026-12-10 15:20",
+   "tipo": "traslado",
+   "origen": "BODEGA IMAX",
+   "destino": "BODEGA UNICENTRO",
+   "usuario": "cfcordoba15@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000033",
+   "fecha": "2026-11-17 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000033",
+   "fecha": "2026-12-10 15:20",
+   "tipo": "traslado",
+   "origen": "BODEGA IMAX",
+   "destino": "BODEGA UNICENTRO",
+   "usuario": "cfcordoba15@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000034",
+   "fecha": "2026-12-13 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000034",
+   "fecha": "2026-12-16 11:00",
+   "tipo": "consigna",
+   "origen": "BODEGA IMAX",
+   "destino": "CONSIGNACIÓN - CLIENTE BETA",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000035",
+   "fecha": "2026-12-12 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000035",
+   "fecha": "2026-12-15 11:00",
+   "tipo": "consigna",
+   "origen": "BODEGA IMAX",
+   "destino": "CONSIGNACIÓN - CLIENTE BETA",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000036",
+   "fecha": "2026-12-08 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000036",
+   "fecha": "2026-12-11 11:00",
+   "tipo": "consigna",
+   "origen": "BODEGA IMAX",
+   "destino": "CONSIGNACIÓN - CLIENTE GAMA",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000037",
+   "fecha": "2026-12-01 10:00",
+   "tipo": "ingreso",
+   "origen": "",
+   "destino": "BODEGA IMAX",
+   "usuario": "imaxxcell880@gmail.com"
+  },
+  {
+   "equipo_id": "EQ-000037",
+   "fecha": "2026-12-04 11:00",
+   "tipo": "consigna",
+   "origen": "BODEGA IMAX",
+   "destino": "CONSIGNACIÓN - CLIENTE GAMA",
+   "usuario": "imaxxcell880@gmail.com"
+  }
+ ]
+}

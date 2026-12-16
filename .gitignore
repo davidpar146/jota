@@ -1,0 +1,7 @@
+# Datos reales: nunca van al repositorio (es público)
+demo-data.local.json
+capturas/
+apps-script/test/fixtures/
+*.xlsx
+*.csv
+node_modules/

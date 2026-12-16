@@ -1,0 +1,102 @@
+# JOTA, fase 1: contrato común entre backend, app y carga de datos
+
+Lean esto antes de escribir código. Si algo no está aquí, se sigue `../02_arquitectura_tecnica.md`. Si las dos fuentes chocan, manda este documento.
+
+## Alcance de la fase 1
+
+- Base de datos en una hoja de Google con **todas** las pestañas del modelo (sección 1 de la arquitectura), aunque varias se usen desde la fase 2.
+- Ingreso con Google y lista blanca de usuarios, con sesión de 6 horas.
+- **Inicio:** KPIs según el rol.
+- **Inventario:**
+  - Vista general o por bodega.
+  - Búsqueda por IMEI.
+  - Traslados.
+  - Crear y eliminar bodegas (solo el admin, y solo si la bodega está vacía).
+- **Recepción:** escaneo con la cámara o lector, con IMEI único y bodega de llegada.
+- **Bitácora** (admin) y **notificaciones**:
+  - La campana del admin muestra lo que hizo el asistente.
+  - Correo agrupado cada 15 minutos.
+  - Las acciones del asistente quedan registradas, pero a él no le llega ningún aviso.
+- **Cartera y consignación de solo lectura**, con los semáforos. Abonos y ventas son de la fase 2.
+- **Respaldo diario** en una carpeta de Drive.
+- Las secciones de fases posteriores aparecen en el menú radial con la etiqueta "Próximamente".
+
+## Pestañas y columnas
+
+- Exactamente las de la tabla de la sección 1 de `02_arquitectura_tecnica.md`.
+- El nombre de la pestaña va en minúsculas tal como está escrito, por ejemplo `pedido_lineas`.
+- Los encabezados son el nombre de la columna sin el tipo ni la marca `[S]`. Por ejemplo, `costo_cop[S]` se escribe `costo_cop`.
+- Fechas como texto ISO: `yyyy-mm-dd`, o `yyyy-mm-dd hh:mm` si llevan hora.
+- Pesos como número entero. USDT con 2 decimales.
+- Booleanos como `TRUE` o `FALSE`.
+
+Ajustes de la fase 1 al modelo:
+
+| Pestaña | Ajuste |
+|---|---|
+| `equipos` | Se agregan al final `nota` y `origen_migracion`. `estado` admite `disponible`, `consignado`, `vendido`, `reparacion` y `anulado`. |
+| `ventas` | Se agregan al final `numero` (texto, por ejemplo `555A`), `observacion` y `origen_migracion`. Las facturas migradas van en esta pestaña con `total_cop` = valor original y `saldo` = saldo actual. |
+| `abonos` | Lo ya abonado en lo migrado entra como **un abono sintético por factura** (`nota` = "abono migrado"), con su fila en `aplicacion_abonos`. |
+| `bodegas.tipo` | `propia` o `consignacion`. |
+| `terceros.tipo` | Lista separada por comas: `cliente`, `proveedor`, `socio` y/o `prestamista`. |
+| `usuarios` | imaxxcell880@gmail.com como `admin` (nombre "Administrador"). cfcordoba15@gmail.com como `asistente` (nombre "Asistente"). |
+| `parametros` | Claves mínimas, que se pueden cambiar en la hoja sin tocar código: `oauth_client_id` (vacío), `tasa_usdt_hoy` (3570), `semaforo_credito_amarillo` (15), `semaforo_credito_rojo` (30), `semaforo_consig_amarillo` (1), `semaforo_consig_rojo` (2), `contador_*` (uno por prefijo de id), `email_admin` (imaxxcell880@gmail.com) y `carpeta_respaldo` (JOTA_RESPALDOS). |
+
+Prefijos de id: `EQ-` equipos, `BO-` bodegas, `TE-` terceros, `VE-` ventas, `AB-` abonos, `AP-` aplicaciones, `MI-` movimientos, `CO-` consignaciones, `NO-` notificaciones, `BI-` bitácora, `PR-` productos, `GA-` gastos.
+
+## Transporte
+
+- `POST` a la URL `/exec` del Web App, con `Content-Type: text/plain;charset=utf-8`.
+- El cuerpo es JSON: `{"action": "...", "session": "...", "data": {...}}`.
+- Respuesta correcta: `{"ok": true, "data": ...}`. Error: `{"ok": false, "error": "mensaje en español para el usuario", "code": "AUTH|FORBIDDEN|VALIDATION|CONFLICT|INTERNAL"}`.
+- Si la respuesta trae `code: "AUTH"`, la app vuelve a pedir el ingreso.
+
+## Acciones de la fase 1
+
+| Acción | Rol | `data` de entrada | `data` de salida |
+|---|---|---|---|
+| `login` | — | `{idToken}` | `{session, email, nombre, rol}` |
+| `ping` | ambos | — | `{email, rol, ahora}` |
+| `getInicio` | ambos | — | admin: `{kpis:[{label,valor,nota}], alertas:[{nivel:"rojo"\|"amarillo"\|"info", texto}], porBodega:[{bodega_id,nombre,unidades,costo}]}`. Asistente: lo mismo, pero sin `costo` y sin KPIs de dinero (solo unidades y conteos). |
+| `listarBodegas` | ambos | — | `[{id,nombre,tipo,tercero_id,activa,unidades}]` |
+| `crearBodega` | admin | `{nombre, tipo, tercero_id?}` | bodega |
+| `eliminarBodega` | admin | `{id}` | `{ok}`. Error `CONFLICT` si tiene equipos. Se marca `activa=FALSE`, no se borra. |
+| `listarEquipos` | ambos | `{bodega_id?, estado?, texto?}` | `[{id,imei,producto,procedencia,bateria_pct,bodega_id,bodega,estado,fecha_ingreso, costo_total*}]`. *`costo_total` solo para el admin. |
+| `buscarImei` | ambos | `{imei}` | equipo (mismo filtro) más sus `movimientos:[{fecha,tipo,origen,destino,usuario}]`, o `null` |
+| `recibirEquipo` | ambos | `{imei, producto_texto, capacidad?, color?, procedencia, bateria_pct?, bodega_id, costo_cop?*, proveedor_id?, nota?}`. *Solo el admin puede enviar costo. | equipo. Error `CONFLICT` si el IMEI existe ("El IMEI X ya está en BODEGA Y"). |
+| `trasladarEquipo` | ambos | `{imei, bodega_destino}` | equipo actualizado |
+| `listarTerceros` | ambos | `{tipo?}` | `[{id,nombre,tipo,nivel_precio,ciudad}]` |
+| `getCartera` | ambos | — | `[{tercero_id,nombre,nivel,saldo,dias,semaforo,facturas:[{id,numero,fecha,dias,total_cop,abonado,saldo,semaforo,observacion}]}]` |
+| `getConsignaciones` | ambos | — | `[{id,imei,producto,tercero,fecha_entrega,dias,precio_pactado,abonado,saldo,semaforo}]` |
+| `getNotificaciones` | admin | — | `[{id,fecha,tipo,mensaje,leida}]` (solo las visibles para su correo) |
+| `marcarLeidas` | admin | `{ids}` | `{ok}` |
+| `getBitacora` | admin | `{desde?, usuario?, limite?}` | `[{fecha,usuario,accion,tabla,ref_id,detalle}]` |
+
+**Semáforo:** valores `verde`, `amarillo` y `rojo`, calculados en el servidor con los parámetros. Una factura sin fecha queda en `amarillo` con la observación "fecha por confirmar".
+
+**Bitácora:** toda escritura agrega una fila con `antes_json` y `despues_json`.
+
+**Avisos:** si quien escribe es el asistente, también se crea una notificación para `email_admin` (`visible=TRUE`) y una copia para el asistente con `visible=FALSE`.
+
+**Correo:** un activador cada 15 minutos manda un solo correo con las notificaciones no enviadas. Para eso se agrega la columna `enviada` al final de `notificaciones`.
+
+**Respaldo:** un activador diario a las 2 a. m. copia el archivo a `JOTA_RESPALDOS` y conserva 30 copias diarias más la del día 1 de cada mes, hasta 12.
+
+## Archivos y responsables
+
+- `app/apps-script/`: backend (asistente B).
+  - `Codigo.gs` y archivos por módulo.
+  - `appsscript.json`.
+  - `setup()`, que crea las pestañas que falten, revisa los encabezados y siembra `parametros` y `usuarios` si están vacíos.
+  - `instalarActivadores()`.
+  - Pruebas locales en `app/apps-script/test/` con Node y simulaciones de SpreadsheetApp, CacheService, LockService, UrlFetchApp, MailApp y DriveApp.
+- `app/web/`: app (asistente A).
+  - `index.html`, `app.js`, `styles.css`, `manifest.webmanifest`, `sw.js` y `config.js` (`API_URL` y `OAUTH_CLIENT_ID`, vacíos por defecto).
+  - Sin framework y sin paso de compilación.
+  - **Modo demostración:** si `API_URL` está vacío, usa un backend simulado en memoria que respeta este contrato, con datos de `demo-data.json`, para probarla sin Google.
+  - Menú radial en árbol como en la maqueta.
+  - Escáner con `BarcodeDetector` si existe; si no, `@zxing/browser` desde jsDelivr. Siempre queda la opción de escribir el IMEI a mano o usar un lector USB o Bluetooth.
+- `app/carga/`: datos iniciales y guía (asistente C).
+  - Script Python que convierte `../datos/*.csv` en `JOTA_DB_inicial.xlsx`, con una hoja por pestaña y los encabezados exactos. Se sube a Drive y se abre como hoja de Google.
+  - `demo-data.json` para el modo demostración de la app.
+  - `GUIA_INSTALACION.md` para alguien que no programa.

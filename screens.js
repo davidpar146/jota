@@ -1,0 +1,652 @@
+/* Pantallas de la fase 1. Cada pantalla recibe ctx = {root, admin, usuario, sec, op, params, ir(sec, op, params), avisar(tipo, texto), limpiarAvisos()}.
+ * Regla: el asistente nunca ve columnas de costo (el backend ya las filtra; aquí tampoco se pintan). */
+(function () {
+  'use strict';
+  var h = U.h;
+  var cache = { bodegas: null, terceros: {} };
+
+  function invalidar() { cache.bodegas = null; }
+  function bodegas() {
+    if (cache.bodegas) return Promise.resolve(cache.bodegas);
+    return API.llamar('listarBodegas').then(function (l) {
+      cache.bodegas = (l || []).filter(function (b) { return !(b.activa === false || b.activa === 'FALSE'); });
+      return cache.bodegas;
+    });
+  }
+  function terceros(tipo) {
+    if (cache.terceros[tipo]) return Promise.resolve(cache.terceros[tipo]);
+    return API.llamar('listarTerceros', tipo ? { tipo: tipo } : {}).then(function (l) { cache.terceros[tipo] = l || []; return cache.terceros[tipo]; });
+  }
+  function esConsig(b) { return String(b.tipo || '').toLowerCase().indexOf('consig') === 0; }
+
+  function cargando(root) { U.vaciar(root).appendChild(h('div', { class: 'card vacio' }, 'Cargando…')); }
+  function fallo(ctx, e) {
+    U.vaciar(ctx.root).appendChild(h('div', { class: 'card pila' }, U.aviso('error', e.message || 'Ocurrió un error.'),
+      h('div', null, h('button', { type: 'button', class: 'btn', onClick: function () { ctx.recargar(); } }, 'Intentar de nuevo'))));
+  }
+
+  /** Tabla que en el celular se vuelve tarjetas. cols: [{t, v(row)->nodo|texto, n (número), prin (título en celular), cls}] */
+  function tabla(cols, filas, opts) {
+    opts = opts || {};
+    var thead = h('thead', null, h('tr', null, cols.map(function (c) { return h('th', { scope: 'col', class: c.n ? 'n' : null }, c.t); })));
+    var tbody = h('tbody');
+    if (!filas.length) tbody.appendChild(h('tr', null, h('td', { colspan: cols.length, class: 'vacio' }, opts.vacio || 'No hay datos.')));
+    filas.forEach(function (f) {
+      var tr = h('tr', { class: (opts.clic ? 'clic ' : '') + (opts.claseFila ? opts.claseFila(f) : '') });
+      if (opts.clic) {
+        tr.addEventListener('click', function (ev) { if (ev.target.closest('button,a,select,input')) return; opts.clic(f); });
+        tr.tabIndex = 0;
+        tr.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') opts.clic(f); });
+      }
+      cols.forEach(function (c) {
+        var v = c.v(f);
+        tr.appendChild(h('td', { 'data-l': c.t, class: [c.n ? 'n' : '', c.prin ? 'prin' : '', c.cls || ''].join(' ').trim() || null }, v === null || v === undefined || v === '' ? '—' : v));
+      });
+      tbody.appendChild(tr);
+    });
+    var t = h('table', { class: opts.compacta ? 't' : 't resp' }, thead, tbody);
+    if (opts.pie) t.appendChild(h('tfoot', null, h('tr', null, opts.pie.map(function (x, i) { return h('td', { class: cols[i] && cols[i].n ? 'n' : null, 'data-l': cols[i] ? cols[i].t : '' }, x); }))));
+    return t;
+  }
+  function kpi(label, valor, nota) {
+    return h('div', { class: 'kpi' }, h('div', { class: 'l' }, label), h('div', { class: 'v' }, valor), nota ? h('div', { class: 'n' }, nota) : null);
+  }
+  function campo(etiqueta, control) { return h('label', { class: 'campo' }, etiqueta, control); }
+  function semDe(n) { return n === 'rojo' ? 'rojo' : n === 'amarillo' ? 'amarillo' : n === 'verde' ? 'verde' : 'info'; }
+
+  /** Campo de IMEI con botón de cámara. alListo(codigo) al presionar Enter / Buscar / escanear. */
+  function campoImei(etiqueta, valor, alListo, textoBoton) {
+    var inp = h('input', { type: 'text', class: 'imei-input', inputmode: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'IMEI o serie', value: valor || '', 'aria-label': etiqueta });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); alListo(inp.value); } });
+    var cam = h('button', { type: 'button', class: 'btn', 'aria-label': 'Escanear con la cámara', onClick: function () {
+      Scanner.leerUno('Escanear IMEI').then(function (c) { if (c) { inp.value = c; alListo(c); } });
+    } }, 'Cámara');
+    var bus = textoBoton ? h('button', { type: 'button', class: 'btn btn-pri', onClick: function () { alListo(inp.value); } }, textoBoton) : null;
+    var nodo = h('div', { class: 'con-boton', style: 'flex-wrap:wrap' }, h('label', { class: 'campo', style: 'flex:1 1 220px' }, etiqueta, inp), cam, bus);
+    return { nodo: nodo, input: inp };
+  }
+
+  // ---------- Ficha de equipo ----------
+  function abrirFicha(ctx, eq) {
+    var m = U.modal('Equipo ' + eq.imei);
+    var datos = [
+      ['Producto', eq.producto], ['IMEI / serie', eq.imei], ['Ubicación', eq.bodega], ['Estado', U.estadoTxt(eq.estado)],
+      ['Procedencia', U.procTxt(eq.procedencia)], ['Batería', eq.bateria_pct !== null && eq.bateria_pct !== undefined && eq.bateria_pct !== '' ? eq.bateria_pct + ' %' : '—'],
+      ['Ingreso', U.fecha(eq.fecha_ingreso)]
+    ];
+    if (ctx.admin) datos.push(['Costo total', eq.costo_total ? U.cop(eq.costo_total) : 'Sin costo cargado']);
+    m.cuerpo.appendChild(h('dl', { class: 'ficha', style: 'margin:0' }, datos.map(function (d) { return h('div', null, h('dt', null, d[0]), h('dd', null, d[1] || '—')); })));
+    m.cuerpo.appendChild(h('h3', { style: 'margin:4px 0 0;font-size:15px' }, 'Historial de movimientos'));
+    var movs = eq.movimientos || [];
+    m.cuerpo.appendChild(h('div', { style: 'overflow-x:auto' }, tabla([
+      { t: 'Fecha', v: function (x) { return U.fecha(x.fecha); }, prin: true },
+      { t: 'Movimiento', v: function (x) { return U.movTxt(x.tipo); } },
+      { t: 'Desde', v: function (x) { return x.origen; } },
+      { t: 'Hacia', v: function (x) { return x.destino; } },
+      { t: 'Usuario', v: function (x) { return x.usuario; } }
+    ], movs, { vacio: 'Sin movimientos registrados.' })));
+    if (eq.estado !== 'vendido' && eq.estado !== 'anulado') {
+      m.pie.appendChild(h('button', { type: 'button', class: 'btn btn-pri', onClick: function () { m.cerrar(); ctx.ir('inventario', 'trasladar', { imei: eq.imei }); } }, 'Trasladar este equipo'));
+    }
+  }
+  function buscarYMostrar(ctx, codigo, zonaMsg) {
+    var v = U.validarCodigo(codigo);
+    U.vaciar(zonaMsg);
+    if (!v.ok) { zonaMsg.appendChild(U.aviso('error', v.msg)); return Promise.resolve(); }
+    return API.llamar('buscarImei', { imei: v.codigo }).then(function (eq) {
+      if (!eq) { zonaMsg.appendChild(U.aviso('adv', 'No hay ningún equipo con el IMEI ' + v.codigo + '.')); return; }
+      abrirFicha(ctx, eq);
+    }, function (e) { zonaMsg.appendChild(U.aviso('error', e.message)); });
+  }
+
+  var S = {};
+
+  // ---------- INICIO ----------
+  S.inicio = function (ctx) {
+    cargando(ctx.root);
+    return API.llamar('getInicio').then(function (d) {
+      var root = U.vaciar(ctx.root);
+      root.appendChild(h('div', { class: 'kpis' }, (d.kpis || []).map(function (k) {
+        var v = k.valor;
+        if (typeof v === 'number') v = (k.tipo || k.formato) === 'cop' ? (Math.abs(v) >= 1e6 ? U.millones(v) : U.cop(v)) : U.entero(v);
+        return kpi(k.label, v, k.nota);
+      })));
+      var alertas = h('section', { class: 'card', id: 'alertas', tabindex: '-1' }, h('h2', null, 'Alertas de hoy'));
+      if (!(d.alertas || []).length) alertas.appendChild(h('p', { class: 'nota' }, 'Sin alertas. Todo al día.'));
+      (d.alertas || []).forEach(function (a) {
+        var tag = a.nivel === 'rojo' ? '● Rojo' : a.nivel === 'amarillo' ? '● Amarillo' : '● Info';
+        alertas.appendChild(h('div', { style: 'display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #EEF0F3' },
+          U.sem(semDe(a.nivel), tag), h('span', { style: 'font-size:13px;line-height:1.45' }, a.texto)));
+      });
+      var pb = d.porBodega || [];
+      var cols = [{ t: 'Ubicación', v: function (b) { return b.nombre; }, prin: true }, { t: 'Unidades', v: function (b) { return U.entero(b.unidades); }, n: true }];
+      var pie = ['Total', U.entero(pb.reduce(function (a, b) { return a + U.num(b.unidades); }, 0))];
+      if (ctx.admin) {
+        cols.push({ t: 'Costo', v: function (b) { return U.cop(b.costo); }, n: true });
+        pie.push(U.cop(pb.reduce(function (a, b) { return a + U.num(b.costo); }, 0)));
+      }
+      var inv = h('section', { class: 'card tabla' }, h('h2', null, 'Inventario por ubicación'),
+        tabla(cols, pb, { compacta: true, clic: function (b) { ctx.ir('inventario', 'bodega', { b: b.bodega_id }); }, pie: pie }),
+        h('p', { class: 'nota' }, 'Toque una ubicación para ver sus equipos.'));
+      root.appendChild(h('div', { class: 'fila' }, alertas, inv));
+      if (ctx.params.foco === 'alertas') { alertas.scrollIntoView({ block: 'start' }); alertas.focus({ preventScroll: true }); }
+    }, function (e) { fallo(ctx, e); });
+  };
+
+  // ---------- INVENTARIO (general / por bodega) ----------
+  S.inventario = function (ctx) {
+    cargando(ctx.root);
+    var porBodega = ctx.op === 'bodega';
+    return Promise.all([bodegas(), API.llamar('listarEquipos', {})]).then(function (r) {
+      var bods = r[0], equipos = r[1] || [];
+      var st = { bodega: porBodega ? (ctx.params.b || (bods.filter(function (b) { return !esConsig(b); })[0] || bods[0] || {}).id) : (ctx.params.b || ''), texto: '', estado: '', limite: 100 };
+      var root = U.vaciar(ctx.root);
+
+      var msgBus = h('div', { class: 'mensajes' });
+      var bus = campoImei('Buscar un equipo por IMEI o serie', '', function (c) { buscarYMostrar(ctx, c, msgBus); }, 'Buscar');
+      root.appendChild(h('section', { class: 'card pila' }, bus.nodo, msgBus));
+
+      var cuenta = {};
+      equipos.forEach(function (e) { cuenta[e.bodega_id] = (cuenta[e.bodega_id] || 0) + 1; });
+      var chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filtrar por bodega' });
+      root.appendChild(chips);
+      function pintarChips() {
+        U.vaciar(chips);
+        function chip(id, label, n, consig) {
+          var b = h('button', { type: 'button', class: 'chip' + (consig ? ' consig' : ''), 'aria-pressed': st.bodega === id ? 'true' : 'false', 'data-bodega': id || 'todas',
+            onClick: function () { st.bodega = id; st.limite = 100; pintarChips(); pintarTabla(); } }, label, h('span', { class: 'num' }, U.entero(n)));
+          chips.appendChild(b);
+        }
+        if (!porBodega) chip('', 'Todas', equipos.length);
+        var propias = bods.filter(function (b) { return !esConsig(b); }), consig = bods.filter(esConsig);
+        propias.forEach(function (b) { chip(b.id, b.nombre, cuenta[b.id] || 0); });
+        if (consig.length) {
+          chips.appendChild(h('span', { class: 'chips-tit' }, 'En consignación (a nombre del cliente)'));
+          consig.forEach(function (b) { chip(b.id, b.nombre.replace(/^CONSIGNACI[OÓ]N\s*-\s*/i, ''), cuenta[b.id] || 0, true); });
+        }
+      }
+
+      var fTexto = h('input', { type: 'search', placeholder: 'Modelo o IMEI', 'aria-label': 'Filtrar por modelo o IMEI' });
+      var fEstado = h('select', { 'aria-label': 'Filtrar por estado' }, h('option', { value: '' }, 'Todos los estados'),
+        ['disponible', 'consignado', 'reparacion'].map(function (k) { return h('option', { value: k }, U.ESTADOS[k]); }));
+      fTexto.addEventListener('input', function () { st.texto = fTexto.value.trim().toUpperCase(); st.limite = 100; pintarTabla(); });
+      fEstado.addEventListener('change', function () { st.estado = fEstado.value; st.limite = 100; pintarTabla(); });
+      root.appendChild(h('div', { class: 'campos' }, campo('Buscar en la lista', fTexto), campo('Estado', fEstado)));
+
+      var zona = h('section', { class: 'card tabla' });
+      root.appendChild(zona);
+      function pintarTabla() {
+        var fil = equipos.filter(function (e) {
+          if (st.bodega && e.bodega_id !== st.bodega) return false;
+          if (st.estado && e.estado !== st.estado) return false;
+          if (st.texto && String(e.imei).indexOf(st.texto) < 0 && String(e.producto).toUpperCase().indexOf(st.texto) < 0) return false;
+          return true;
+        });
+        var cols = [
+          { t: 'Producto', v: function (e) { return e.producto; }, prin: true },
+          { t: 'IMEI / serie', v: function (e) { return e.imei; }, cls: 'mono' },
+          { t: 'Procedencia', v: function (e) { return U.procTxt(e.procedencia); } },
+          { t: 'Batería', v: function (e) { return e.bateria_pct !== null && e.bateria_pct !== undefined && e.bateria_pct !== '' ? e.bateria_pct + ' %' : ''; }, n: true },
+          { t: 'Ubicación', v: function (e) { return e.bodega; } },
+          { t: 'Estado', v: function (e) { return e.estado === 'reparacion' ? U.sem('amarillo', 'Servicio técnico') : e.estado === 'consignado' ? U.sem('info', 'En consignación') : U.estadoTxt(e.estado); } },
+          { t: 'Ingreso', v: function (e) { return U.fecha(e.fecha_ingreso); } }
+        ];
+        if (ctx.admin) cols.push({ t: 'Costo', v: function (e) { return e.costo_total ? U.cop(e.costo_total) : 'Sin costo'; }, n: true });
+        var b = bods.filter(function (x) { return x.id === st.bodega; })[0];
+        U.vaciar(zona);
+        var resumen = U.entero(fil.length) + (fil.length === 1 ? ' equipo' : ' equipos');
+        if (ctx.admin) resumen += ' · costo ' + U.cop(fil.reduce(function (a, e) { return a + U.num(e.costo_total); }, 0));
+        zona.appendChild(h('h2', null, (b ? b.nombre : 'Todas las ubicaciones') + ' · ' + resumen));
+        zona.appendChild(tabla(cols, fil.slice(0, st.limite), {
+          vacio: 'No hay equipos con ese filtro.',
+          clic: function (e) { API.llamar('buscarImei', { imei: e.imei }).then(function (eq) { if (eq) abrirFicha(ctx, eq); }, function (er) { ctx.avisar('error', er.message); }); }
+        }));
+        if (fil.length > st.limite) zona.appendChild(h('div', { class: 'mas' }, h('button', { type: 'button', class: 'btn', onClick: function () { st.limite += 200; pintarTabla(); } }, 'Mostrar más (' + (fil.length - st.limite) + ' restantes)')));
+        zona.appendChild(h('p', { class: 'nota' }, 'Toque un equipo para ver su ficha y su historial.'));
+      }
+      pintarChips();
+      pintarTabla();
+    }, function (e) { fallo(ctx, e); });
+  };
+
+  // ---------- TRASLADAR ----------
+  var hechosTraslado = [];
+  S.trasladar = function (ctx) {
+    cargando(ctx.root);
+    return bodegas().then(function (bods) {
+      var root = U.vaciar(ctx.root);
+      var msg = h('div', { class: 'mensajes' });
+      var info = h('div');
+      var actual = null;
+      var dest = h('select', { 'aria-label': 'Bodega de destino' });
+      function opcionesDestino() {
+        U.vaciar(dest);
+        dest.appendChild(h('option', { value: '' }, 'Elija el destino…'));
+        var otras = bods.filter(function (b) { return !actual || b.id !== actual.bodega_id; });
+        var g1 = h('optgroup', { label: 'Bodegas propias' }, otras.filter(function (b) { return !esConsig(b); }).map(function (b) { return h('option', { value: b.id }, b.nombre); }));
+        var g2 = h('optgroup', { label: 'Consignación (a nombre del cliente)' }, otras.filter(esConsig).map(function (b) { return h('option', { value: b.id }, b.nombre); }));
+        dest.appendChild(g1);
+        if (g2.children.length) dest.appendChild(g2);
+      }
+      var btn = h('button', { type: 'button', class: 'btn btn-pri', disabled: true }, 'Trasladar');
+      function cargarEquipo(codigo) {
+        U.vaciar(msg); U.vaciar(info); actual = null; btn.disabled = true; opcionesDestino();
+        var v = U.validarCodigo(codigo);
+        if (!v.ok) { msg.appendChild(U.aviso('error', v.msg)); return; }
+        API.llamar('buscarImei', { imei: v.codigo }).then(function (eq) {
+          if (!eq) { msg.appendChild(U.aviso('error', 'No hay ningún equipo con el IMEI ' + v.codigo + '.')); U.pitido(true); return; }
+          actual = eq; opcionesDestino();
+          btn.disabled = eq.estado === 'vendido' || eq.estado === 'anulado';
+          info.appendChild(h('dl', { class: 'ficha', style: 'margin:0' },
+            [['Producto', eq.producto], ['Está en', eq.bodega], ['Estado', U.estadoTxt(eq.estado)]].map(function (d) { return h('div', null, h('dt', null, d[0]), h('dd', null, d[1])); })));
+          dest.focus();
+        }, function (e) { msg.appendChild(U.aviso('error', e.message)); });
+      }
+      var ci = campoImei('IMEI o serie del equipo', ctx.params.imei || '', cargarEquipo, 'Buscar');
+      btn.addEventListener('click', function () {
+        if (!actual) return;
+        if (!dest.value) { U.vaciar(msg).appendChild(U.aviso('error', 'Elija la bodega de destino.')); return; }
+        btn.disabled = true;
+        var origen = actual.bodega;
+        API.llamar('trasladarEquipo', { imei: actual.imei, bodega_destino: dest.value }).then(function (eq) {
+          invalidar();
+          U.pitido(false);
+          hechosTraslado.unshift({ fecha: U.ahoraISO(), imei: eq.imei, producto: eq.producto, origen: origen, destino: eq.bodega });
+          U.vaciar(msg).appendChild(U.aviso('ok', 'Listo: ' + eq.producto + ' (' + eq.imei + ') pasó de ' + origen + ' a ' + eq.bodega + '.'));
+          U.vaciar(info); actual = null; ci.input.value = ''; ci.input.focus();
+          return bodegas().then(function (b) { bods = b; opcionesDestino(); pintarHechos(); });
+        }, function (e) { btn.disabled = false; U.pitido(true); U.vaciar(msg).appendChild(U.aviso('error', e.message)); });
+      });
+      opcionesDestino();
+      var hechos = h('section', { class: 'card tabla' });
+      function pintarHechos() {
+        U.vaciar(hechos).appendChild(h('h2', null, 'Traslados de esta sesión'));
+        hechos.appendChild(tabla([
+          { t: 'Hora', v: function (x) { return x.fecha.slice(11); } },
+          { t: 'Equipo', v: function (x) { return x.producto; }, prin: true },
+          { t: 'IMEI', v: function (x) { return x.imei; }, cls: 'mono' },
+          { t: 'Desde', v: function (x) { return x.origen; } },
+          { t: 'Hacia', v: function (x) { return x.destino; } }
+        ], hechosTraslado, { vacio: 'Aún no ha trasladado equipos.' }));
+      }
+      pintarHechos();
+      root.appendChild(h('div', { class: 'fila' },
+        h('section', { class: 'card pila' }, h('h2', null, 'Trasladar un equipo'), ci.nodo, info, campo('Destino', dest), btn, msg,
+          h('p', { class: 'nota' }, ctx.admin ? 'Todo traslado queda en la bitácora.' : 'Todo traslado queda en la bitácora y el administrador recibe un aviso.')),
+        hechos));
+      if (ctx.params.imei) cargarEquipo(ctx.params.imei); else ci.input.focus();
+    }, function (e) { fallo(ctx, e); });
+  };
+
+  // ---------- BODEGAS (admin) ----------
+  S.bodegas = function (ctx) {
+    cargando(ctx.root);
+    return Promise.all([bodegas(), terceros('cliente')]).then(function (r) {
+      var bods = r[0], clientes = r[1];
+      var root = U.vaciar(ctx.root);
+      var msg = h('div', { class: 'mensajes' });
+      var nombre = h('input', { type: 'text', placeholder: 'Ej.: BODEGA CENTRO', autocomplete: 'off' });
+      var tipo = h('select', null, h('option', { value: 'propia' }, 'Propia'), h('option', { value: 'consignacion' }, 'Consignación (a nombre de un cliente)'));
+      var cli = h('select', null, h('option', { value: '' }, 'Elija el cliente…'), clientes.map(function (c) { return h('option', { value: c.id }, c.nombre); }));
+      var campoCli = campo('Cliente que tiene los equipos', cli);
+      campoCli.classList.add('oculto');
+      tipo.addEventListener('change', function () {
+        campoCli.classList.toggle('oculto', tipo.value !== 'consignacion');
+        if (tipo.value === 'consignacion' && !nombre.value) nombre.placeholder = 'Ej.: CONSIGNACIÓN - NOMBRE DEL CLIENTE';
+      });
+      cli.addEventListener('change', function () {
+        if (tipo.value === 'consignacion' && !nombre.value.trim() && cli.value) nombre.value = 'CONSIGNACIÓN - ' + cli.options[cli.selectedIndex].text;
+      });
+      var crear = h('button', { type: 'button', class: 'btn btn-pri', onClick: function () {
+        crear.disabled = true;
+        API.llamar('crearBodega', { nombre: nombre.value.trim(), tipo: tipo.value, tercero_id: tipo.value === 'consignacion' ? cli.value : '' }).then(function (b) {
+          invalidar(); ctx.avisar('ok', 'Bodega ' + b.nombre + ' creada.'); ctx.recargar();
+        }, function (e) { crear.disabled = false; U.vaciar(msg).appendChild(U.aviso('error', e.message)); });
+      } }, 'Crear bodega');
+      root.appendChild(h('section', { class: 'card pila' }, h('h2', null, 'Nueva bodega'),
+        h('div', { class: 'campos' }, campo('Nombre', nombre), campo('Tipo', tipo), campoCli), h('div', null, crear), msg));
+
+      var nomCli = {};
+      clientes.forEach(function (c) { nomCli[c.id] = c.nombre; });
+      root.appendChild(h('section', { class: 'card tabla' }, h('h2', null, 'Bodegas activas'), tabla([
+        { t: 'Nombre', v: function (b) { return b.nombre; }, prin: true },
+        { t: 'Tipo', v: function (b) { return esConsig(b) ? 'Consignación' : 'Propia'; } },
+        { t: 'Cliente', v: function (b) { return esConsig(b) ? (nomCli[b.tercero_id] || b.tercero_id) : ''; } },
+        { t: 'Unidades', v: function (b) { return U.entero(b.unidades); }, n: true },
+        { t: 'Acción', v: function (b) {
+          return h('button', { type: 'button', class: 'btn btn-peq btn-peligro', 'aria-label': 'Eliminar ' + b.nombre, 'data-eliminar': b.id, onClick: function () {
+            U.confirmar('Eliminar bodega', '¿Eliminar ' + b.nombre + '? Solo se puede si no tiene equipos. Queda registrada como inactiva en la hoja (no se borra).', 'Eliminar', true).then(function (si) {
+              if (!si) return;
+              API.llamar('eliminarBodega', { id: b.id }).then(function () {
+                invalidar(); ctx.avisar('ok', 'Bodega ' + b.nombre + ' eliminada.'); ctx.recargar();
+              }, function (e) { ctx.avisar('error', e.message); });
+            });
+          } }, 'Eliminar');
+        } }
+      ], bods), h('p', { class: 'nota' }, 'Solo se elimina una bodega vacía: primero se trasladan sus equipos (Inventario › Trasladar).')));
+    }, function (e) { fallo(ctx, e); });
+  };
+
+  // ---------- RECEPCIÓN ----------
+  var recibidos = [];
+  var recepPrev = { producto: '', capacidad: '', color: '', procedencia: 'nuevo', bodega: '', proveedor: '' };
+  S.recepcion = function (ctx) {
+    cargando(ctx.root);
+    var pedidos = [bodegas(), API.llamar('listarEquipos', {})];
+    if (ctx.admin) pedidos.push(terceros('proveedor'));
+    return Promise.all(pedidos).then(function (r) {
+      var bods = r[0].filter(function (b) { return !esConsig(b); });
+      var productos = {};
+      (r[1] || []).forEach(function (e) { if (e.producto) productos[e.producto] = 1; });
+      var provs = r[2] || [];
+      var root = U.vaciar(ctx.root);
+      var msg = h('div', { class: 'mensajes', 'aria-live': 'assertive' });
+      var confirmarDudoso = '';
+
+      var caja = h('div', { class: 'camara' }, h('span', { class: 'txt' }, 'Cámara apagada. Toque "Encender cámara" y apunte al código de barras del IMEI en la caja.'));
+      var ctrlCam = null;
+      var btnCam = h('button', { type: 'button', class: 'btn' }, 'Encender cámara');
+      btnCam.addEventListener('click', function () {
+        if (ctrlCam) { ctrlCam.detener(); ctrlCam = null; btnCam.textContent = 'Encender cámara'; U.vaciar(caja).appendChild(h('span', { class: 'txt' }, 'Cámara apagada.')); return; }
+        btnCam.disabled = true;
+        U.vaciar(caja).appendChild(h('span', { class: 'txt' }, 'Abriendo la cámara…'));
+        Scanner.iniciar(caja, function (cod) { imei.value = cod; verificar(cod, true); }).then(function (c) {
+          ctrlCam = c; btnCam.disabled = false; btnCam.textContent = 'Apagar cámara';
+          ctx.alSalir(function () { if (ctrlCam) ctrlCam.detener(); });
+        }, function (e) {
+          btnCam.disabled = false;
+          U.vaciar(caja).appendChild(h('span', { class: 'txt' }, 'Cámara no disponible. Escriba el IMEI o use el lector.'));
+          U.vaciar(msg).appendChild(U.aviso('error', e.message));
+        });
+      });
+
+      var imei = h('input', { type: 'text', class: 'imei-input', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'Escanee o escriba el IMEI', 'aria-label': 'IMEI leído' });
+      var dl = h('datalist', { id: 'jota-productos' }, Object.keys(productos).sort().map(function (p) { return h('option', { value: p }); }));
+      var prod = h('input', { type: 'text', list: 'jota-productos', placeholder: 'Ej.: IPHONE 17', value: recepPrev.producto, autocomplete: 'off' });
+      var cap = h('input', { type: 'text', placeholder: 'Ej.: 256GB', value: recepPrev.capacidad });
+      var color = h('input', { type: 'text', placeholder: 'Ej.: NEGRO', value: recepPrev.color });
+      var proc = h('select', null, Object.keys(U.PROC).map(function (k) { return h('option', { value: k, selected: recepPrev.procedencia === k }, U.PROC[k]); }));
+      var bat = h('input', { type: 'number', min: '0', max: '100', inputmode: 'numeric', placeholder: '100' });
+      var bod = h('select', null, bods.map(function (b) { return h('option', { value: b.id, selected: recepPrev.bodega === b.id }, b.nombre); }));
+      var nota = h('input', { type: 'text', placeholder: 'Opcional' });
+      var costo = ctx.admin ? h('input', { type: 'number', min: '0', inputmode: 'numeric', placeholder: 'Opcional' }) : null;
+      var prov = ctx.admin ? h('select', null, h('option', { value: '' }, 'Sin proveedor'), provs.map(function (p) { return h('option', { value: p.id, selected: recepPrev.proveedor === p.id }, p.nombre); })) : null;
+      var btn = h('button', { type: 'button', class: 'btn btn-pri' }, 'Registrar equipo');
+
+      /** Aviso inmediato si el IMEI ya existe (antes de llenar lo demás). */
+      function verificar(codigo, desdeCamara) {
+        U.vaciar(msg);
+        var v = U.validarCodigo(codigo);
+        if (!v.ok) { msg.appendChild(U.aviso('error', v.msg)); U.pitido(true); return Promise.resolve(false); }
+        imei.value = v.codigo;
+        return API.llamar('buscarImei', { imei: v.codigo }).then(function (eq) {
+          if (eq) {
+            U.pitido(true);
+            msg.appendChild(U.aviso('error', 'Atención: el IMEI ' + v.codigo + ' ya está en ' + eq.bodega + ' (' + eq.producto + '). No se registra otra vez.'));
+            imei.select();
+            return false;
+          }
+          if (v.dudoso) msg.appendChild(U.aviso('adv', 'El IMEI ' + v.codigo + ' no pasa la verificación de dígitos. Revíselo; si está bien, presione Registrar de nuevo.'));
+          else if (desdeCamara) U.pitido(false);
+          if (prod.value.trim() && !v.dudoso) return registrar();
+          if (!prod.value.trim()) prod.focus();
+          return true;
+        }, function (e) { msg.appendChild(U.aviso('error', e.message)); return false; });
+      }
+      function registrar() {
+        var v = U.validarCodigo(imei.value);
+        if (!v.ok) { U.vaciar(msg).appendChild(U.aviso('error', v.msg)); return; }
+        if (v.dudoso && confirmarDudoso !== v.codigo) {
+          confirmarDudoso = v.codigo;
+          U.vaciar(msg).appendChild(U.aviso('adv', 'El IMEI ' + v.codigo + ' no pasa la verificación de dígitos. Revíselo; si está bien, presione Registrar de nuevo.'));
+          return;
+        }
+        if (!prod.value.trim()) { U.vaciar(msg).appendChild(U.aviso('error', 'Escriba el producto.')); prod.focus(); return; }
+        var data = { imei: v.codigo, producto_texto: prod.value.trim(), capacidad: cap.value.trim(), color: color.value.trim(), procedencia: proc.value, bodega_id: bod.value, nota: nota.value.trim() };
+        if (bat.value !== '') data.bateria_pct = Number(bat.value);
+        if (ctx.admin) {
+          if (costo.value !== '') data.costo_cop = Math.round(Number(costo.value));
+          if (prov.value) data.proveedor_id = prov.value;
+        }
+        btn.disabled = true;
+        return API.llamar('recibirEquipo', data).then(function (eq) {
+          invalidar();
+          U.pitido(false);
+          recepPrev = { producto: prod.value.trim(), capacidad: cap.value.trim(), color: color.value.trim(), procedencia: proc.value, bodega: bod.value, proveedor: prov ? prov.value : '' };
+          recibidos.unshift({ hora: U.ahoraISO().slice(11), imei: eq.imei, producto: eq.producto, bodega: eq.bodega });
+          U.vaciar(msg).appendChild(U.aviso('ok', 'Registrado: ' + eq.producto + ' (' + eq.imei + ') en ' + eq.bodega + '. Escanee el siguiente.'));
+          imei.value = ''; bat.value = ''; nota.value = ''; if (costo) costo.value = '';
+          confirmarDudoso = '';
+          pintarRecibidos();
+          btn.disabled = false;
+          imei.focus();
+        }, function (e) {
+          btn.disabled = false;
+          U.pitido(true);
+          U.vaciar(msg).appendChild(U.aviso('error', (e.code === 'CONFLICT' ? 'Atención: ' : '') + e.message));
+          imei.select();
+        });
+      }
+      imei.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); verificar(imei.value); } });
+      btn.addEventListener('click', registrar);
+
+      var lista = h('section', { class: 'card tabla' });
+      function pintarRecibidos() {
+        U.vaciar(lista).appendChild(h('h2', null, 'Recibidos en esta sesión · ' + recibidos.length));
+        lista.appendChild(tabla([
+          { t: 'Hora', v: function (x) { return x.hora; } },
+          { t: 'Equipo', v: function (x) { return x.producto; }, prin: true },
+          { t: 'IMEI', v: function (x) { return x.imei; }, cls: 'mono' },
+          { t: 'Bodega', v: function (x) { return x.bodega; } }
+        ], recibidos, { vacio: 'Aún no ha registrado equipos.' }));
+      }
+      pintarRecibidos();
+
+      var campos = [campo('Producto (modelo)', prod), campo('Capacidad', cap), campo('Color', color), campo('Procedencia', proc), campo('Batería %', bat), campo('Bodega de llegada', bod)];
+      if (ctx.admin) { campos.push(campo('Costo en pesos (solo usted lo ve)', costo)); campos.push(campo('Proveedor', prov)); }
+      campos.push(campo('Nota', nota));
+      root.appendChild(dl);
+      root.appendChild(h('div', { class: 'fila' },
+        h('section', { class: 'card pila' }, h('h2', null, 'Escanear equipos del pedido'), caja, h('div', null, btnCam),
+          campo('IMEI leído', imei), msg,
+          h('div', { class: 'campos' }, campos), btn,
+          h('p', { class: 'nota' }, 'Se escanea uno por uno con la cámara, un lector USB/Bluetooth o a mano. Si el IMEI ya existe, el sistema avisa y no lo duplica. El producto, la bodega y la procedencia se conservan para el siguiente equipo.')),
+        lista));
+      imei.focus();
+    }, function (e) { fallo(ctx, e); });
+  };
+
+  // ---------- CARTERA: por cobrar ----------
+  function filtroSem(onCambio, actual) {
+    var g = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filtrar por semáforo' });
+    [['', 'Todos'], ['rojo', '● Rojo'], ['amarillo', '● Amarillo'], ['verde', '● Al día']].forEach(function (o) {
+      g.appendChild(h('button', { type: 'button', class: 'chip', 'aria-pressed': actual === o[0] ? 'true' : 'false', onClick: function () {
+        Array.prototype.forEach.call(g.children, function (c) { c.setAttribute('aria-pressed', 'false'); });
+        this.setAttribute('aria-pressed', 'true'); onCambio(o[0]);
+      } }, o[1]));
+    });
+    return g;
+  }
+  S.cartera = function (ctx) {
+    cargando(ctx.root);
+    return API.llamar('getCartera').then(function (lista) {
+      lista = (lista || []).slice().sort(function (a, b) { return U.num(b.saldo) - U.num(a.saldo); });
+      var root = U.vaciar(ctx.root);
+      var c = function (s) { return lista.filter(function (x) { return x.semaforo === s; }); };
+      var tot = lista.reduce(function (a, x) { return a + U.num(x.saldo); }, 0);
+      var sm = function (l) { return l.reduce(function (a, x) { return a + U.num(x.saldo); }, 0); };
+      root.appendChild(h('div', { class: 'kpis' },
+        kpi('Total por cobrar', U.millones(tot), lista.length + ' clientes con saldo'),
+        kpi('● En rojo (30 días o más)', U.millones(sm(c('rojo'))), c('rojo').length + ' clientes'),
+        kpi('● En amarillo (15 a 29 días)', U.millones(sm(c('amarillo'))), c('amarillo').length + ' clientes'),
+        kpi('● Al día', U.millones(sm(c('verde'))), c('verde').length + ' clientes')));
+      var st = { sem: '', texto: '' };
+      var txt = h('input', { type: 'search', placeholder: 'Nombre del cliente', 'aria-label': 'Buscar cliente' });
+      txt.addEventListener('input', function () { st.texto = txt.value.trim().toUpperCase(); pintar(); });
+      root.appendChild(h('div', { class: 'pila' }, filtroSem(function (s) { st.sem = s; pintar(); }, ''), h('div', { class: 'campos' }, campo('Buscar', txt))));
+      var zona = h('section', { class: 'card tabla' });
+      root.appendChild(zona);
+      function pintar() {
+        var fil = lista.filter(function (x) { return (!st.sem || x.semaforo === st.sem) && (!st.texto || String(x.nombre).toUpperCase().indexOf(st.texto) >= 0); });
+        U.vaciar(zona).appendChild(h('h2', null, 'Cuentas por cobrar · crédito (amarillo a 15 días, rojo a 30; solo avisa)'));
+        zona.appendChild(tabla([
+          { t: 'Cliente', v: function (x) { return h('button', { type: 'button', class: 'btn-enlace', onClick: function () { ctx.ir('cartera', 'estado', { t: x.tercero_id }); } }, x.nombre); }, prin: true },
+          { t: 'Nivel', v: function (x) { return x.nivel; } },
+          { t: 'Facturas', v: function (x) { return (x.facturas || []).length; }, n: true },
+          { t: 'Saldo', v: function (x) { return U.cop(x.saldo); }, n: true },
+          { t: 'Días (factura más vieja)', v: function (x) { return x.dias === null || x.dias === undefined ? 'Sin fecha' : x.dias; }, n: true },
+          { t: 'Estado', v: function (x) { return U.sem(x.semaforo); } }
+        ], fil, { vacio: 'Ningún cliente con ese filtro.', clic: function (x) { ctx.ir('cartera', 'estado', { t: x.tercero_id }); }, pie: ['Total', '', '', U.cop(sm(fil)), '', ''] }));
+        zona.appendChild(h('p', { class: 'nota' }, 'Toque un cliente para ver su estado de cuenta. Los abonos se registran desde la fase 2.'));
+      }
+      pintar();
+    }, function (e) { fallo(ctx, e); });
+  };
+
+  // ---------- CARTERA: estado de cuenta ----------
+  S.estado = function (ctx) {
+    cargando(ctx.root);
+    return API.llamar('getCartera').then(function (lista) {
+      lista = (lista || []).slice().sort(function (a, b) { return String(a.nombre).localeCompare(String(b.nombre)); });
+      var root = U.vaciar(ctx.root);
+      if (!lista.length) { root.appendChild(h('div', { class: 'card vacio' }, 'Ningún cliente tiene saldo.')); return; }
+      var sel = h('select', { 'aria-label': 'Cliente' }, lista.map(function (c) { return h('option', { value: c.tercero_id, selected: c.tercero_id === ctx.params.t }, c.nombre + ' · ' + U.cop(c.saldo)); }));
+      sel.addEventListener('change', function () { ctx.ir('cartera', 'estado', { t: sel.value }, true); pintar(); });
+      root.appendChild(h('div', { class: 'campos' }, campo('Cliente', sel)));
+      var zona = h('div', { class: 'pila' });
+      root.appendChild(zona);
+      function pintar() {
+        var c = lista.filter(function (x) { return x.tercero_id === sel.value; })[0] || lista[0];
+        var fs = (c.facturas || []).slice().sort(function (a, b) { return String(a.fecha || '9999').localeCompare(String(b.fecha || '9999')); });
+        var total = fs.reduce(function (a, f) { return a + U.num(f.total_cop); }, 0), ab = fs.reduce(function (a, f) { return a + U.num(f.abonado); }, 0);
+        U.vaciar(zona);
+        zona.appendChild(h('div', { class: 'kpis' },
+          kpi('Saldo de ' + c.nombre, U.cop(c.saldo), 'Nivel ' + (c.nivel || '—')),
+          kpi('Facturas abiertas', String(fs.length), 'Valor original ' + U.cop(total)),
+          kpi('Abonado', U.cop(ab), 'Se aplica de la más vieja a la más nueva'),
+          h('div', { class: 'kpi' }, h('div', { class: 'l' }, 'Semáforo'), h('div', { style: 'margin-top:10px' }, U.sem(c.semaforo)), h('div', { class: 'n' }, c.dias === null || c.dias === undefined ? 'Sin fecha' : c.dias + ' días la más vieja'))));
+        zona.appendChild(h('section', { class: 'card tabla' }, h('h2', null, 'Estado de cuenta · ' + c.nombre), tabla([
+          { t: 'Factura', v: function (f) { return '#' + (f.numero || f.id); }, prin: true },
+          { t: 'Fecha', v: function (f) { return U.fecha(f.fecha); } },
+          { t: 'Días', v: function (f) { return f.dias === null || f.dias === undefined ? '—' : f.dias; }, n: true },
+          { t: 'Valor', v: function (f) { return U.cop(f.total_cop); }, n: true },
+          { t: 'Abonado', v: function (f) { return U.cop(f.abonado); }, n: true },
+          { t: 'Saldo', v: function (f) { return U.cop(f.saldo); }, n: true },
+          { t: 'Estado', v: function (f) { return U.sem(f.semaforo); } },
+          { t: 'Observación', v: function (f) { return f.observacion; } }
+        ], fs, { pie: ['Total', '', '', U.cop(total), U.cop(ab), U.cop(c.saldo), '', ''] }),
+          h('p', { class: 'nota' }, 'Solo lectura. En la fase 2 llegan el registro de abonos y el envío del estado de cuenta por PDF y WhatsApp.')));
+      }
+      pintar();
+    }, function (e) { fallo(ctx, e); });
+  };
+
+  // ---------- CARTERA: consignación ----------
+  S.consignacion = function (ctx) {
+    cargando(ctx.root);
+    return API.llamar('getConsignaciones').then(function (lista) {
+      lista = (lista || []).slice().sort(function (a, b) { return U.num(b.dias) - U.num(a.dias); });
+      var root = U.vaciar(ctx.root);
+      var sm = function (l) { return l.reduce(function (a, x) { return a + U.num(x.saldo); }, 0); };
+      var n = function (s) { return lista.filter(function (x) { return x.semaforo === s; }).length; };
+      root.appendChild(h('div', { class: 'kpis' },
+        kpi('Equipos en consignación', String(lista.length), 'Saldo ' + U.cop(sm(lista))),
+        kpi('● En rojo (2 días o más)', String(n('rojo')), 'Hay que cobrar o recoger'),
+        kpi('● En amarillo (1 día)', String(n('amarillo')), ''),
+        kpi('● Al día (entregados hoy)', String(n('verde')), '')));
+      var st = { sem: '' };
+      root.appendChild(filtroSem(function (s) { st.sem = s; pintar(); }, ''));
+      var zona = h('section', { class: 'card tabla' });
+      root.appendChild(zona);
+      function pintar() {
+        var fil = lista.filter(function (x) { return !st.sem || x.semaforo === st.sem; });
+        U.vaciar(zona).appendChild(h('h2', null, 'Consignaciones abiertas · amarillo a 1 día, rojo a 2 (solo avisa)'));
+        zona.appendChild(tabla([
+          { t: 'Cliente', v: function (x) { return x.tercero; }, prin: true },
+          { t: 'Equipo', v: function (x) { return x.producto; } },
+          { t: 'IMEI', v: function (x) { return x.imei; }, cls: 'mono' },
+          { t: 'Entregado', v: function (x) { return U.fecha(x.fecha_entrega); } },
+          { t: 'Días', v: function (x) { return x.dias === null || x.dias === undefined ? '—' : x.dias; }, n: true },
+          { t: 'Precio pactado', v: function (x) { return U.cop(x.precio_pactado); }, n: true },
+          { t: 'Abonado', v: function (x) { return U.cop(x.abonado); }, n: true },
+          { t: 'Saldo', v: function (x) { return U.cop(x.saldo); }, n: true },
+          { t: 'Estado', v: function (x) { return U.sem(x.semaforo); } }
+        ], fil, { vacio: 'No hay consignaciones con ese filtro.', pie: ['Total', '', '', '', '', U.cop(fil.reduce(function (a, x) { return a + U.num(x.precio_pactado); }, 0)), U.cop(fil.reduce(function (a, x) { return a + U.num(x.abonado); }, 0)), U.cop(sm(fil)), ''] }));
+        zona.appendChild(h('p', { class: 'nota' }, 'El equipo sigue siendo de JOTA hasta que se pague. Para entregar o recoger un equipo use Inventario › Trasladar hacia o desde la bodega del cliente.'));
+      }
+      pintar();
+    }, function (e) { fallo(ctx, e); });
+  };
+
+  // ---------- BITÁCORA (admin) ----------
+  S.bitacora = function (ctx) {
+    var st = { usuario: ctx.params.u || '', desde: ctx.params.desde || '' };
+    var root = U.vaciar(ctx.root);
+    var usu = h('select', null, h('option', { value: '' }, 'Todos'), h('option', { value: 'imaxxcell880@gmail.com' }, 'Administrador'), h('option', { value: 'cfcordoba15@gmail.com' }, 'Asistente'));
+    usu.value = st.usuario;
+    var desde = h('input', { type: 'date', value: st.desde });
+    var zona = h('section', { class: 'card tabla' });
+    usu.addEventListener('change', function () { st.usuario = usu.value; cargar(); });
+    desde.addEventListener('change', function () { st.desde = desde.value; cargar(); });
+    root.appendChild(h('div', { class: 'campos' }, campo('Usuario', usu), campo('Desde', desde)));
+    root.appendChild(zona);
+    var NOM = { 'imaxxcell880@gmail.com': 'Administrador', 'cfcordoba15@gmail.com': 'Asistente' };
+    function cargar() {
+      U.vaciar(zona).appendChild(h('div', { class: 'vacio' }, 'Cargando…'));
+      var d = { limite: 300 };
+      if (st.usuario) d.usuario = st.usuario;
+      if (st.desde) d.desde = st.desde;
+      return API.llamar('getBitacora', d).then(function (l) {
+        U.vaciar(zona).appendChild(h('h2', null, 'Últimos cambios (' + (l || []).length + ')'));
+        zona.appendChild(tabla([
+          { t: 'Cuándo', v: function (b) { return U.fecha(b.fecha); } },
+          { t: 'Usuario', v: function (b) { return NOM[b.usuario] || b.usuario; } },
+          { t: 'Acción', v: function (b) { return b.accion; } },
+          { t: 'Tabla', v: function (b) { return b.tabla; } },
+          { t: 'Referencia', v: function (b) { return b.ref_id; }, cls: 'mono' },
+          { t: 'Detalle', v: function (b) { return b.detalle; }, prin: true }
+        ], l || [], { vacio: 'No hay registros con ese filtro.' }));
+        zona.appendChild(h('p', { class: 'nota' }, 'Cada cambio queda guardado: quién, cuándo, qué había antes y qué quedó (el antes y el después completos están en la pestaña bitacora de la hoja).'));
+      }, function (e) { U.vaciar(zona).appendChild(U.aviso('error', e.message)); });
+    }
+    return cargar();
+  };
+
+  // ---------- AVISOS (admin) ----------
+  S.avisos = function (ctx) {
+    cargando(ctx.root);
+    return API.llamar('getNotificaciones').then(function (l) {
+      l = l || [];
+      var root = U.vaciar(ctx.root);
+      var noLeidas = l.filter(function (n) { return !(n.leida === true || n.leida === 'TRUE'); });
+      var btn = h('button', { type: 'button', class: 'btn btn-pri', disabled: !noLeidas.length, onClick: function () {
+        btn.disabled = true;
+        API.llamar('marcarLeidas', { ids: noLeidas.map(function (n) { return n.id; }) }).then(function () { ctx.refrescarCampana(); ctx.recargar(); }, function (e) { btn.disabled = false; ctx.avisar('error', e.message); });
+      } }, 'Marcar todas como leídas');
+      root.appendChild(h('section', { class: 'card tabla' },
+        h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px' }, h('h2', { style: 'margin:0' }, noLeidas.length + ' sin leer · ' + l.length + ' en total'), btn),
+        tabla([
+          { t: 'Cuándo', v: function (n) { return U.fecha(n.fecha); } },
+          { t: 'Tipo', v: function (n) { return n.tipo; } },
+          { t: 'Mensaje', v: function (n) { return n.mensaje; }, prin: true },
+          { t: 'Estado', v: function (n) { return n.leida === true || n.leida === 'TRUE' ? 'Leída' : U.sem('info', '● Nueva'); } }
+        ], l, { vacio: 'No hay avisos. Aquí aparece lo que haga el asistente.', claseFila: function (n) { return n.leida === true || n.leida === 'TRUE' ? '' : 'no-leida'; } }),
+        h('p', { class: 'nota' }, 'Además de la campana, llega un correo agrupado cada 15 minutos. El asistente no recibe avisos de sus propios movimientos.')));
+    }, function (e) { fallo(ctx, e); });
+  };
+
+  // ---------- PRÓXIMAMENTE ----------
+  S.proximamente = function (ctx) {
+    var op = ctx.opDef;
+    var root = U.vaciar(ctx.root);
+    root.appendChild(h('section', { class: 'card prox' },
+      h('span', { class: 'sem info fase' }, op.fase === 'p' ? 'Próximamente' : 'Próximamente · fase ' + op.fase),
+      h('h2', { style: 'margin:0' }, op.label),
+      h('p', { style: 'margin:0' }, 'Esta opción todavía no está construida. Llega en: ' + Menu.FASES[op.fase]),
+      op.que && op.que.length ? h('div', null, h('p', { class: 'nota', style: 'margin-bottom:4px' }, 'Qué va a hacer:'), h('ul', null, op.que.map(function (t) { return h('li', null, t); }))) : null,
+      h('div', null, h('button', { type: 'button', class: 'btn', onClick: function () { ctx.ir('inicio', 'resumen'); } }, 'Volver al inicio'))));
+    return Promise.resolve();
+  };
+
+  window.Pantallas = { S: S, invalidar: invalidar, limpiarSesion: function () { hechosTraslado = []; recibidos = []; cache = { bodegas: null, terceros: {} }; } };
+})();
