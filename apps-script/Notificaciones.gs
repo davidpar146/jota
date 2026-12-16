@@ -1,26 +1,36 @@
 /**
  * JOTA fase 1 - Avisos al admin y correo agrupado cada 15 minutos.
- * Si escribe el asistente: aviso visible para email_admin y copia invisible
+ * Si escribe el asistente: aviso visible para cada admin activo (y email_admin) y copia invisible
  * (visible=FALSE, ya marcada como enviada) para el asistente.
  */
 
 /** Debe llamarse dentro de conLock_(). No hace nada si quien escribe es el admin. */
 function avisarSiAsistente_(usuario, tipo, mensaje, refTipo, refId) {
   if (!usuario || usuario.rol !== 'asistente') return;
-  var admin = String(parametros_().email_admin || '').trim().toLowerCase();
   var fecha = ahoraISO_();
-  if (admin) {
+  correosAdmin_().forEach(function (admin) {
     insertar_('notificaciones', {
       id: siguienteId_('NO'), fecha: fecha, para: admin, tipo: tipo,
       mensaje: usuario.nombre + ': ' + mensaje, ref_tipo: refTipo, ref_id: refId,
       leida: false, visible: true, enviada: false
     });
-  }
+  });
   insertar_('notificaciones', {
     id: siguienteId_('NO'), fecha: fecha, para: usuario.email, tipo: tipo,
     mensaje: mensaje, ref_tipo: refTipo, ref_id: refId,
     leida: true, visible: false, enviada: true
   });
+}
+
+/** Correos que reciben los avisos: email_admin y todos los usuarios admin activos, sin repetir. */
+function correosAdmin_() {
+  var res = [];
+  function agregar(e) { e = String(e || '').trim().toLowerCase(); if (e && res.indexOf(e) === -1) res.push(e); }
+  agregar(parametros_().email_admin);
+  filas_('usuarios').forEach(function (u) {
+    if (bool_(u.activo) && norm_(u.rol) === 'admin') agregar(u.email);
+  });
+  return res;
 }
 
 /** getNotificaciones → solo las visibles para el correo de la sesión, lo más reciente primero. */

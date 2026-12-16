@@ -582,7 +582,7 @@
   S.bitacora = function (ctx) {
     var st = { usuario: ctx.params.u || '', desde: ctx.params.desde || '' };
     var root = U.vaciar(ctx.root);
-    var usu = h('select', null, h('option', { value: '' }, 'Todos'), h('option', { value: 'imaxxcell880@gmail.com' }, 'Administrador'), h('option', { value: 'cfcordoba15@gmail.com' }, 'Asistente'));
+    var usu = h('select', null, h('option', { value: '' }, 'Todos'), h('option', { value: 'imaxxcell880@gmail.com' }, 'Administrador'), h('option', { value: 'cfcordoba15@gmail.com' }, 'Asistente'), h('option', { value: 'davidpar146@gmail.com' }, 'Admin davidpar146'));
     usu.value = st.usuario;
     var desde = h('input', { type: 'date', value: st.desde });
     var zona = h('section', { class: 'card tabla' });
@@ -590,7 +590,7 @@
     desde.addEventListener('change', function () { st.desde = desde.value; cargar(); });
     root.appendChild(h('div', { class: 'campos' }, campo('Usuario', usu), campo('Desde', desde)));
     root.appendChild(zona);
-    var NOM = { 'imaxxcell880@gmail.com': 'Administrador', 'cfcordoba15@gmail.com': 'Asistente' };
+    var NOM = { 'imaxxcell880@gmail.com': 'Administrador', 'cfcordoba15@gmail.com': 'Asistente', 'davidpar146@gmail.com': 'Admin davidpar146' };
     function cargar() {
       U.vaciar(zona).appendChild(h('div', { class: 'vacio' }, 'Cargando…'));
       var d = { limite: 300 };

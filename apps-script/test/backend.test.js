@@ -29,7 +29,7 @@ test('setup es idempotente y siembra parametros y usuarios', () => {
   assert.deepEqual(env.hoja('ventas').datos[0].slice(-3), ['numero', 'observacion', 'origen_migracion']);
   assert.equal(env.libro.getSheets().length, 25);
   const p1 = env.filas('parametros');
-  assert.equal(env.filas('usuarios').length, 2);
+  assert.equal(env.filas('usuarios').length, 3);
   assert.ok(p1.find((p) => p.clave === 'contador_EQ'));
   assert.equal(p1.find((p) => p.clave === 'semaforo_credito_rojo').valor, 30);
 
@@ -39,7 +39,7 @@ test('setup es idempotente y siembra parametros y usuarios', () => {
   const inf2 = env.ctx.setup();
   assert.equal(env.libro.getSheets().length, 25);
   assert.equal(env.filas('parametros').length, p1.length);
-  assert.equal(env.filas('usuarios').length, 2);
+  assert.equal(env.filas('usuarios').length, 3);
   assert.equal(env.filas('parametros').find((p) => p.clave === 'tasa_usdt_hoy').valor, 3999);
   assert.equal(bit.datos[0][8], 'ip_aprox');
   assert.ok(inf2.some((l) => /bitacora: se agregaron al final ip_aprox/.test(l)));
@@ -151,7 +151,7 @@ test('recibirEquipo: alta, IMEI repetido => CONFLICT, costo solo admin', () => {
   assert.equal(r.data.costo_total, 2500000);
   assert.equal(env.filas('productos').length, 2, 'reutiliza el producto creado antes');
   assert.equal(env.filas('movimientos_inventario').filter((m) => m.tipo === 'ingreso').length, 2);
-  assert.equal(env.filas('notificaciones').length, 2, 'solo la recepción del asistente genera avisos');
+  assert.equal(env.filas('notificaciones').length, 3, 'solo la recepción del asistente genera avisos (uno por admin + copia invisible)');
 
   assert.equal(env.api('recibirEquipo', { imei: '356000000000100', producto_texto: 'x', procedencia: 'nuevo', bodega_id: 'B01' }, env.admin).code, 'CONFLICT');
   assert.equal(env.api('recibirEquipo', { imei: '35', producto_texto: 'x', procedencia: 'nuevo', bodega_id: 'B01' }, env.admin).code, 'VALIDATION');
@@ -179,13 +179,14 @@ test('trasladar por asistente: bitácora, aviso visible al admin e invisible al 
   const paraAsis = notis.filter((n) => n.para === 'cfcordoba15@gmail.com');
   assert.deepEqual(paraAdmin.map((n) => [n.visible, n.leida]), [[true, false]]);
   assert.deepEqual(paraAsis.map((n) => [n.visible, n.enviada]), [[false, true]]);
+  const paraAdmin2 = notis.filter((n) => n.para === 'davidpar146@gmail.com');
+  assert.deepEqual(paraAdmin2.map((n) => [n.visible, n.leida]), [[true, false]], 'el segundo admin también recibe el aviso');
 
   const campana = env.api('getNotificaciones', {}, env.admin);
   assert.equal(campana.data.length, 1);
   assert.match(campana.data[0].mensaje, /trasladó .* de BODEGA IMAX a BODEGA UNICENTRO/);
-  assert.equal(env.ctx.enviarCorreoAvisos(), 1);
-  assert.equal(env.correos.length, 1);
-  assert.equal(env.correos[0].to, 'imaxxcell880@gmail.com');
+  assert.equal(env.ctx.enviarCorreoAvisos(), 2);
+  assert.deepEqual(env.correos.map((c) => c.to).sort(), ['davidpar146@gmail.com', 'imaxxcell880@gmail.com']);
   assert.equal(env.ctx.enviarCorreoAvisos(), 0, 'no reenvía');
   assert.equal(env.api('marcarLeidas', { ids: [campana.data[0].id] }, env.admin).ok, true);
   assert.equal(env.api('getNotificaciones', {}, env.admin).data[0].leida, true);

@@ -112,7 +112,7 @@ No hay que crear un proyecto nuevo. Se reutiliza el ID de cliente que ya usa IMA
 1. Entre a [console.cloud.google.com](https://console.cloud.google.com) y elija, en el selector de arriba, **el proyecto donde está el ID de cliente de IMAX**.
 2. Revise los usuarios autorizados. Vaya a **APIs y servicios → Pantalla de consentimiento de OAuth**. En algunas cuentas se llama **Google Auth Platform → Público**.
    - Si dice **"En producción"**, no hay que hacer nada.
-   - Si dice **"Prueba"**, en **Usuarios de prueba** deben estar `imaxxcell880@gmail.com` y `cfcordoba15@gmail.com`. Agregue el que falte.
+   - Si dice **"Prueba"**, en **Usuarios de prueba** deben estar `imaxxcell880@gmail.com`, `davidpar146@gmail.com` y `cfcordoba15@gmail.com`. Agregue el que falte.
 3. Revise el origen. Vaya a **APIs y servicios → Credenciales** (o **Clientes**) y abra el ID de cliente de tipo "Aplicación web". En **Orígenes de JavaScript autorizados** debe seguir estando `https://davidpar146.github.io`, sin barra final y sin `/jota`. No lo cambie: de él dependen también sus otras apps.
 4. Copie el **ID de cliente** (termina en `.apps.googleusercontent.com`). Péguelo en la hoja JOTA_DB: pestaña `parametros`, fila `oauth_client_id`, columna `valor`.
    - En `web/config.js` lo pone el director del proyecto; usted no tiene que editarlo.
@@ -186,7 +186,7 @@ La primera vez que use el escáner, el navegador pide permiso para la cámara: p
 
 | # | Quién | Qué hacer | Qué debe pasar |
 |---|---|---|---|
-| 1 | Administrador | Entrar con imaxxcell880@gmail.com | Ve el Inicio con montos: inventario a costo ~$448 M, cartera ~$1.740 M |
+| 1 | Administrador | Entrar con imaxxcell880@gmail.com (o davidpar146@gmail.com, también administrador) | Ve el Inicio con montos: inventario a costo ~$448 M, cartera ~$1.740 M |
 | 2 | Administrador | Inventario → General y Por bodega | BODEGA IMAX con 228 equipos, BODEGA UNICENTRO vacía y los consignatarios con sus equipos |
 | 3 | Administrador | Buscar un IMEI conocido | Ficha del equipo, con costo |
 | 4 | Asistente | Entrar con cfcordoba15@gmail.com en su celular | Entra **sin** ver costos ni utilidades |

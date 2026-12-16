@@ -39,7 +39,7 @@ Ajustes de la fase 1 al modelo:
 | `abonos` | Lo ya abonado en lo migrado entra como **un abono sintético por factura** (`nota` = "abono migrado"), con su fila en `aplicacion_abonos`. |
 | `bodegas.tipo` | `propia` o `consignacion`. |
 | `terceros.tipo` | Lista separada por comas: `cliente`, `proveedor`, `socio` y/o `prestamista`. |
-| `usuarios` | imaxxcell880@gmail.com como `admin` (nombre "Administrador"). cfcordoba15@gmail.com como `asistente` (nombre "Asistente"). |
+| `usuarios` | imaxxcell880@gmail.com como `admin` (nombre "Administrador"). cfcordoba15@gmail.com como `asistente` (nombre "Asistente"). davidpar146@gmail.com como `admin` (nombre "Admin davidpar146"). Los avisos del asistente llegan a todos los admin activos y a `email_admin`. |
 | `parametros` | Claves mínimas, que se pueden cambiar en la hoja sin tocar código: `oauth_client_id` (vacío), `tasa_usdt_hoy` (3570), `semaforo_credito_amarillo` (15), `semaforo_credito_rojo` (30), `semaforo_consig_amarillo` (1), `semaforo_consig_rojo` (2), `contador_*` (uno por prefijo de id), `email_admin` (imaxxcell880@gmail.com) y `carpeta_respaldo` (JOTA_RESPALDOS). |
 
 Prefijos de id: `EQ-` equipos, `BO-` bodegas, `TE-` terceros, `VE-` ventas, `AB-` abonos, `AP-` aplicaciones, `MI-` movimientos, `CO-` consignaciones, `NO-` notificaciones, `BI-` bitácora, `PR-` productos, `GA-` gastos.

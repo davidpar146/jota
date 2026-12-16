@@ -59,12 +59,16 @@ function setup() {
     });
     if (agregadas.length) informe.push('parametros: sembradas ' + agregadas.join(', '));
     // usuarios: solo si está vacía
-    if (!filas_('usuarios').length) {
-      usuariosIniciales_().forEach(function (u) {
-        insertar_('usuarios', { email: u[0], nombre: u[1], rol: u[2], activo: u[3] });
-      });
-      informe.push('usuarios: sembrados ' + usuariosIniciales_().length);
-    }
+    // usuarios: agrega los iniciales que falten (por correo); nunca cambia ni borra los existentes
+    var yaEstan = {};
+    filas_('usuarios').forEach(function (u) { yaEstan[String(u.email).trim().toLowerCase()] = true; });
+    var nuevos = 0;
+    usuariosIniciales_().forEach(function (u) {
+      if (yaEstan[u[0]]) return;
+      insertar_('usuarios', { email: u[0], nombre: u[1], rol: u[2], activo: u[3] });
+      nuevos++;
+    });
+    if (nuevos) informe.push('usuarios: sembrados ' + nuevos);
   });
   informe.forEach(function (l) { console.log(l); });
   return informe;

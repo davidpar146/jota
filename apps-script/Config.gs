@@ -60,7 +60,7 @@ function parametrosIniciales_() {
     ['semaforo_credito_rojo', 30, 'Días desde la factura para rojo'],
     ['semaforo_consig_amarillo', 1, 'Días desde la entrega en consignación para amarillo'],
     ['semaforo_consig_rojo', 2, 'Días desde la entrega en consignación para rojo'],
-    ['email_admin', 'imaxxcell880@gmail.com', 'Correo que recibe los avisos'],
+    ['email_admin', 'imaxxcell880@gmail.com', 'Correo que recibe los avisos (además, todos los usuarios admin activos)'],
     ['carpeta_respaldo', 'JOTA_RESPALDOS', 'Carpeta de Drive para las copias diarias'],
     ['correo_avisos', true, 'FALSE para apagar el correo agrupado de avisos']
   ];
@@ -73,7 +73,8 @@ function parametrosIniciales_() {
 function usuariosIniciales_() {
   return [
     ['imaxxcell880@gmail.com', 'Administrador', 'admin', true],
-    ['cfcordoba15@gmail.com', 'Asistente', 'asistente', true]
+    ['cfcordoba15@gmail.com', 'Asistente', 'asistente', true],
+    ['davidpar146@gmail.com', 'Admin davidpar146', 'admin', true]
   ];
 }
 
