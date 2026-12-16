@@ -62,6 +62,8 @@ h1.titulo { margin: 2px 0 0; font-size: 24px; font-weight: 700; line-height: 1.2
 .btn-pri:hover { background: var(--acento-osc); }
 .btn-peligro { color: var(--peligro); }
 .btn-peq { min-height: 36px; padding: 0 12px; font-size: 13px; }
+.tit-exportar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tit-exportar h2 { margin: 0; }
 .btn-campana { position: relative; }
 .btn-campana .cuenta { font-size: 13px; font-weight: 700; }
 .btn-campana.hay { border-color: var(--acento); color: var(--acento); }
@@ -73,6 +75,7 @@ h1.titulo { margin: 2px 0 0; font-size: 24px; font-weight: 700; line-height: 1.2
 .card.tabla { padding: 4px 6px; overflow-x: auto; }
 .card h2, .card-tit { margin: 0 0 10px; font-size: 16px; font-weight: 700; }
 .card.tabla > h2 { margin: 10px 8px 4px; }
+.card.tabla > .tit-exportar { margin: 10px 8px 4px; }
 .card .nota, .nota { margin: 0; font-size: 12px; color: var(--suave); line-height: 1.5; }
 .card.tabla > .nota { margin: 4px 8px 10px; }
 .fila { display: flex; flex-wrap: wrap; gap: 16px; }

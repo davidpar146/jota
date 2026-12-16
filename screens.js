@@ -52,6 +52,50 @@
     return h('div', { class: 'kpi' }, h('div', { class: 'l' }, label), h('div', { class: 'v' }, valor), nota ? h('div', { class: 'n' }, nota) : null);
   }
   function campo(etiqueta, control) { return h('label', { class: 'campo' }, etiqueta, control); }
+  /** Exportar a Excel. armar() → [{nombre, encabezados, filas}] con números sin formato. */
+  var SEM_TXT = { rojo: 'Rojo', amarillo: 'Amarillo', verde: 'Al día' };
+  var NOMBRES_USU = { 'imaxxcell880@gmail.com': 'Administrador', 'cfcordoba15@gmail.com': 'Asistente', 'davidpar146@gmail.com': 'Admin davidpar146' };
+  function semTxt(s) { return SEM_TXT[s] || s || ''; }
+  function nv(v) { return v === null || v === undefined || v === '' ? '' : (isNaN(Number(v)) ? v : Number(v)); }
+  function btnExportar(base, armar) {
+    return h('button', { type: 'button', class: 'btn btn-peq', 'data-exportar': base, onClick: function () {
+      try { XLSX_JOTA.descargar('JOTA_' + base + '_' + U.hoyISO() + '.xlsx', armar()); }
+      catch (e) { alert('No se pudo exportar: ' + e.message); }
+    } }, '⬇ Exportar a Excel');
+  }
+  function titulo(texto, base, armar) {
+    return h('div', { class: 'tit-exportar' }, h('h2', null, texto), btnExportar(base, armar));
+  }
+  function hojaEquipos(lista, admin) {
+    var enc = ['Producto', 'IMEI / serie', 'Procedencia', 'Batería %', 'Ubicación', 'Estado', 'Ingreso', 'Nota'];
+    if (admin) enc.push('Costo');
+    return { nombre: 'Inventario', encabezados: enc, filas: lista.map(function (e) {
+      var f = [e.producto, String(e.imei || ''), U.procTxt(e.procedencia), nv(e.bateria_pct), e.bodega, U.estadoTxt(e.estado), e.fecha_ingreso || '', e.nota || ''];
+      if (admin) f.push(nv(e.costo_total));
+      return f;
+    }) };
+  }
+  function hojaClientes(lista) {
+    return { nombre: 'Cartera', encabezados: ['Cliente', 'Nivel', 'Facturas', 'Saldo', 'Días (factura más vieja)', 'Estado'],
+      filas: lista.map(function (x) { return [x.nombre, x.nivel || '', (x.facturas || []).length, nv(x.saldo), x.dias === null || x.dias === undefined ? 'Sin fecha' : x.dias, semTxt(x.semaforo)]; }) };
+  }
+  function hojaFacturas(lista, nombre) {
+    var filas = [];
+    lista.forEach(function (c) {
+      (c.facturas || []).forEach(function (f) {
+        filas.push([c.nombre, String(f.numero || f.id), f.fecha || 'Sin fecha', f.dias === null || f.dias === undefined ? '' : f.dias, nv(f.total_cop), nv(f.abonado), nv(f.saldo), semTxt(f.semaforo), f.observacion || '']);
+      });
+    });
+    return { nombre: nombre || 'Facturas', encabezados: ['Cliente', 'Factura', 'Fecha', 'Días', 'Valor', 'Abonado', 'Saldo', 'Estado', 'Observación'], filas: filas };
+  }
+  function hojaConsignaciones(lista) {
+    return { nombre: 'Consignación', encabezados: ['Cliente', 'Equipo', 'IMEI', 'Entregado', 'Días', 'Precio pactado', 'Abonado', 'Saldo', 'Estado'],
+      filas: lista.map(function (x) { return [x.tercero, x.producto, String(x.imei || ''), x.fecha_entrega || '', x.dias === null || x.dias === undefined ? '' : x.dias, nv(x.precio_pactado), nv(x.abonado), nv(x.saldo), semTxt(x.semaforo)]; }) };
+  }
+  function hojaBitacora(lista, NOM) {
+    return { nombre: 'Bitácora', encabezados: ['Cuándo', 'Usuario', 'Acción', 'Tabla', 'Referencia', 'Detalle'],
+      filas: lista.map(function (b) { return [b.fecha, NOM[b.usuario] || b.usuario, b.accion, b.tabla, String(b.ref_id || ''), b.detalle || '']; }) };
+  }
   function semDe(n) { return n === 'rojo' ? 'rojo' : n === 'amarillo' ? 'amarillo' : n === 'verde' ? 'verde' : 'info'; }
 
   /** Campo de IMEI con botón de cámara. alListo(codigo) al presionar Enter / Buscar / escanear. */
@@ -196,7 +240,7 @@
         U.vaciar(zona);
         var resumen = U.entero(fil.length) + (fil.length === 1 ? ' equipo' : ' equipos');
         if (ctx.admin) resumen += ' · costo ' + U.cop(fil.reduce(function (a, e) { return a + U.num(e.costo_total); }, 0));
-        zona.appendChild(h('h2', null, (b ? b.nombre : 'Todas las ubicaciones') + ' · ' + resumen));
+        zona.appendChild(titulo((b ? b.nombre : 'Todas las ubicaciones') + ' · ' + resumen, 'inventario', function () { return [hojaEquipos(fil, ctx.admin)]; }));
         zona.appendChild(tabla(cols, fil.slice(0, st.limite), {
           vacio: 'No hay equipos con ese filtro.',
           clic: function (e) { API.llamar('buscarImei', { imei: e.imei }).then(function (eq) { if (eq) abrirFicha(ctx, eq); }, function (er) { ctx.avisar('error', er.message); }); }
@@ -488,7 +532,7 @@
       root.appendChild(zona);
       function pintar() {
         var fil = lista.filter(function (x) { return (!st.sem || x.semaforo === st.sem) && (!st.texto || String(x.nombre).toUpperCase().indexOf(st.texto) >= 0); });
-        U.vaciar(zona).appendChild(h('h2', null, 'Cuentas por cobrar · crédito (amarillo a 15 días, rojo a 30; solo avisa)'));
+        U.vaciar(zona).appendChild(titulo('Cuentas por cobrar · crédito (amarillo a 15 días, rojo a 30; solo avisa)', 'cartera', function () { return [hojaClientes(fil), hojaFacturas(fil)]; }));
         zona.appendChild(tabla([
           { t: 'Cliente', v: function (x) { return h('button', { type: 'button', class: 'btn-enlace', onClick: function () { ctx.ir('cartera', 'estado', { t: x.tercero_id }); } }, x.nombre); }, prin: true },
           { t: 'Nivel', v: function (x) { return x.nivel; } },
@@ -525,7 +569,7 @@
           kpi('Facturas abiertas', String(fs.length), 'Valor original ' + U.cop(total)),
           kpi('Abonado', U.cop(ab), 'Se aplica de la más vieja a la más nueva'),
           h('div', { class: 'kpi' }, h('div', { class: 'l' }, 'Semáforo'), h('div', { style: 'margin-top:10px' }, U.sem(c.semaforo)), h('div', { class: 'n' }, c.dias === null || c.dias === undefined ? 'Sin fecha' : c.dias + ' días la más vieja'))));
-        zona.appendChild(h('section', { class: 'card tabla' }, h('h2', null, 'Estado de cuenta · ' + c.nombre), tabla([
+        zona.appendChild(h('section', { class: 'card tabla' }, titulo('Estado de cuenta · ' + c.nombre, 'estado_cuenta_' + String(c.nombre).replace(/[^A-Za-z0-9]+/g, '_'), function () { return [hojaFacturas([{ nombre: c.nombre, facturas: fs }], 'Estado de cuenta')]; }), tabla([
           { t: 'Factura', v: function (f) { return '#' + (f.numero || f.id); }, prin: true },
           { t: 'Fecha', v: function (f) { return U.fecha(f.fecha); } },
           { t: 'Días', v: function (f) { return f.dias === null || f.dias === undefined ? '—' : f.dias; }, n: true },
@@ -560,7 +604,7 @@
       root.appendChild(zona);
       function pintar() {
         var fil = lista.filter(function (x) { return !st.sem || x.semaforo === st.sem; });
-        U.vaciar(zona).appendChild(h('h2', null, 'Consignaciones abiertas · amarillo a 1 día, rojo a 2 (solo avisa)'));
+        U.vaciar(zona).appendChild(titulo('Consignaciones abiertas · amarillo a 1 día, rojo a 2 (solo avisa)', 'consignacion', function () { return [hojaConsignaciones(fil)]; }));
         zona.appendChild(tabla([
           { t: 'Cliente', v: function (x) { return x.tercero; }, prin: true },
           { t: 'Equipo', v: function (x) { return x.producto; } },
@@ -590,14 +634,14 @@
     desde.addEventListener('change', function () { st.desde = desde.value; cargar(); });
     root.appendChild(h('div', { class: 'campos' }, campo('Usuario', usu), campo('Desde', desde)));
     root.appendChild(zona);
-    var NOM = { 'imaxxcell880@gmail.com': 'Administrador', 'cfcordoba15@gmail.com': 'Asistente', 'davidpar146@gmail.com': 'Admin davidpar146' };
+    var NOM = NOMBRES_USU;
     function cargar() {
       U.vaciar(zona).appendChild(h('div', { class: 'vacio' }, 'Cargando…'));
       var d = { limite: 300 };
       if (st.usuario) d.usuario = st.usuario;
       if (st.desde) d.desde = st.desde;
       return API.llamar('getBitacora', d).then(function (l) {
-        U.vaciar(zona).appendChild(h('h2', null, 'Últimos cambios (' + (l || []).length + ')'));
+        U.vaciar(zona).appendChild(titulo('Últimos cambios (' + (l || []).length + ')', 'bitacora', function () { return [hojaBitacora(l || [], NOM)]; }));
         zona.appendChild(tabla([
           { t: 'Cuándo', v: function (b) { return U.fecha(b.fecha); } },
           { t: 'Usuario', v: function (b) { return NOM[b.usuario] || b.usuario; } },
@@ -636,6 +680,34 @@
   };
 
   // ---------- PRÓXIMAMENTE ----------
+  // ---------- EXPORTAR TODO (admin) ----------
+  S.exportar = function (ctx) {
+    var root = U.vaciar(ctx.root);
+    var estado = h('div', { class: 'mensajes' });
+    var btn = h('button', { type: 'button', class: 'btn btn-pri', 'data-exportar': 'todo' }, '⬇ Descargar Excel con todo');
+    root.appendChild(h('section', { class: 'card pila' },
+      h('h2', { style: 'margin:0' }, 'Exportar todo a Excel'),
+      h('p', { style: 'margin:0' }, 'Un solo archivo con una hoja por tema: Inventario (con costo), Bodegas, Cartera, Facturas, Consignación y Bitácora (últimos 1.000 cambios). Los datos son los de este momento.'),
+      h('p', { class: 'nota', style: 'margin:0' }, 'El archivo queda en este celular o computador: guárdelo en un lugar seguro, porque trae costos y saldos de clientes. La copia de seguridad diaria completa sigue en la carpeta JOTA_RESPALDOS de Drive.'),
+      h('div', null, btn), estado));
+    btn.addEventListener('click', function () {
+      btn.disabled = true;
+      U.vaciar(estado).appendChild(U.aviso('info', 'Preparando el archivo…'));
+      Promise.all([API.llamar('listarEquipos', {}), API.llamar('listarBodegas'), API.llamar('getCartera'), API.llamar('getConsignaciones'), API.llamar('getBitacora', { limite: 1000 })]).then(function (r) {
+        var equipos = r[0] || [], bods = r[1] || [], cartera = (r[2] || []).slice().sort(function (a, b) { return U.num(b.saldo) - U.num(a.saldo); });
+        var cuenta = {};
+        equipos.forEach(function (e) { cuenta[e.bodega_id] = (cuenta[e.bodega_id] || 0) + 1; });
+        XLSX_JOTA.descargar('JOTA_todo_' + U.hoyISO() + '.xlsx', [
+          hojaEquipos(equipos, ctx.admin),
+          { nombre: 'Bodegas', encabezados: ['Bodega', 'Tipo', 'Activa', 'Equipos'], filas: bods.map(function (b) { return [b.nombre, esConsig(b) ? 'Consignación' : 'Propia', b.activa === false || b.activa === 'FALSE' ? 'No' : 'Sí', cuenta[b.id] || 0]; }) },
+          hojaClientes(cartera), hojaFacturas(cartera), hojaConsignaciones(r[3] || []), hojaBitacora(r[4] || [], NOMBRES_USU)
+        ]);
+        U.vaciar(estado).appendChild(U.aviso('ok', 'Listo: el archivo se descargó.'));
+      }, function (e) { U.vaciar(estado).appendChild(U.aviso('error', e.message)); }).then(function () { btn.disabled = false; });
+    });
+    return Promise.resolve();
+  };
+
   S.proximamente = function (ctx) {
     var op = ctx.opDef;
     var root = U.vaciar(ctx.root);

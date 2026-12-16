@@ -49,6 +49,7 @@
     ] },
     { id: 'control', label: 'Control', color: '#4A4E57', admin: 1, ops: [
       { id: 'bitacora', label: 'Bitácora', screen: 'bitacora' },
+      { id: 'exportar', label: 'Exportar todo', screen: 'exportar' },
       { id: 'parametros', label: 'Parámetros', fase: 'p', que: ['Tasa, días del semáforo, márgenes por nivel y pesos del flete.'] },
       { id: 'usuarios', label: 'Usuarios', fase: 'p', que: ['Lista blanca de correos que pueden entrar y su rol.'] }
     ] }
