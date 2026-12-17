@@ -62,7 +62,7 @@ test('login válido, token inválido, correo no autorizado y sesión', () => {
   env.ctx.setup();
   env.token('t1', 'imaxxcell880@gmail.com');
   assert.equal(env.api('login', { idToken: 't1' }).ok, false, 'sin oauth_client_id no entra');
-  env.fijarParametro('oauth_client_id', 'CLIENTE-TEST.apps.googleusercontent.com');
+  env.fijarParametro('oauth_client_id', '123-clientetest.apps.googleusercontent.com');
 
   let r = env.api('login', { idToken: 't1' });
   assert.equal(r.ok, true);
@@ -334,4 +334,19 @@ test('doGet responde y JSON inválido da VALIDATION', () => {
   const r = JSON.parse(env.ctx.doPost({ postData: { contents: '{mal' } }).getContent());
   assert.deepEqual([r.ok, r.code], [false, 'VALIDATION']);
   assert.equal(env.api('ping', {}, undefined).code, 'AUTH');
+});
+
+test('login: el oauth_client_id pegado con espacios, comillas o invisibles igual funciona', () => {
+  const env = crearEntorno().preparar();
+  env.fijarParametro('oauth_client_id', '\u200b "  123-CLIENTETEST.apps.googleusercontent.com " \u00a0');
+  env.token('tok-x', 'imaxxcell880@gmail.com', { aud: '123-clientetest.apps.googleusercontent.com' });
+  // el aud real de Google viene en minúsculas; la hoja se compara en minúsculas
+  const r = env.api('login', { idToken: 'tok-x' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  env.fijarParametro('oauth_client_id', '999-otro.apps.googleusercontent.com');
+  const m = env.api('login', { idToken: 'tok-x' });
+  assert.equal(m.code, 'AUTH');
+  assert.match(m.error, /La app usa el ID 123-clientetes.*la hoja .* tiene 999-otro\.apps/);
+  env.fijarParametro('oauth_client_id', 'algo raro');
+  assert.match(env.api('login', { idToken: 'tok-x' }).error, /no parece un ID de cliente/);
 });

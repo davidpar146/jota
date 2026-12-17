@@ -29,7 +29,7 @@ test('datos reales: setup no cambia nada y los totales cuadran', { skip: SIN_DAT
   const informe = env.ctx.setup();
   assert.equal(informe.filter((l) => !/orden distinto|no reconocidas/.test(l)).length, 0, 'encabezados completos: ' + informe.join(' | '));
   assert.equal(env.filas('parametros').length, 56, 'no siembra claves repetidas');
-  env.fijarParametro('oauth_client_id', 'CLIENTE-TEST.apps.googleusercontent.com');
+  env.fijarParametro('oauth_client_id', '123-clientetest.apps.googleusercontent.com');
   env.token('ta', 'imaxxcell880@gmail.com', { exp: String(Math.floor(Date.parse('2026-12-16T16:00:00Z') / 1000)) });
   env.token('ts', 'cfcordoba15@gmail.com', { exp: String(Math.floor(Date.parse('2026-12-16T16:00:00Z') / 1000)) });
   const admin = env.api('login', { idToken: 'ta' }).data.session;

@@ -10,9 +10,12 @@ function accionLogin_(data) {
   var idToken = data && data.idToken ? String(data.idToken) : '';
   if (!idToken) throw err_('AUTH', 'Falta el token de Google. Ingrese de nuevo.');
 
-  var clientId = String(parametros_().oauth_client_id || '').trim();
+  var crudo = String(parametros_().oauth_client_id || '');
+  var clientId = limpiarClientId_(crudo);
   if (!clientId) {
-    throw err_('INTERNAL', 'Falta configurar oauth_client_id en la pestaña parametros.');
+    throw err_('INTERNAL', crudo.trim()
+      ? 'El valor de oauth_client_id en la pestaña parametros no parece un ID de cliente de Google (debe terminar en .apps.googleusercontent.com). Hay: "' + crudo.trim().slice(0, 90) + '"'
+      : 'Falta configurar oauth_client_id en la pestaña parametros.');
   }
 
   var info = null;
@@ -26,7 +29,10 @@ function accionLogin_(data) {
   if (!info) return falloLogin_('', 'token rechazado por Google', 'El ingreso con Google no es válido. Intente de nuevo.');
 
   var email = String(info.email || '').trim().toLowerCase();
-  if (String(info.aud) !== clientId) return falloLogin_(email, 'aud no coincide', 'El token no es para esta aplicación.');
+  if (String(info.aud || '').toLowerCase() !== clientId) {
+    return falloLogin_(email, 'aud no coincide: token=' + info.aud + ' hoja=' + clientId,
+      'El token no es para esta aplicación. La app usa el ID ' + String(info.aud).slice(0, 14) + '… y la hoja (parametros › oauth_client_id) tiene ' + clientId.slice(0, 14) + '…');
+  }
   if (EMISORES_GOOGLE.indexOf(String(info.iss)) === -1) return falloLogin_(email, 'iss inválido', 'El token no fue emitido por Google.');
   if (!(Number(info.exp) * 1000 > ahora_().getTime())) return falloLogin_(email, 'token vencido', 'El ingreso con Google venció. Intente de nuevo.');
   if (!(info.email_verified === true || String(info.email_verified) === 'true')) {
@@ -46,6 +52,12 @@ function accionLogin_(data) {
 }
 
 /** Anota el intento fallido en la bitácora y lanza AUTH. */
+/** Saca el ID de cliente de lo que se haya pegado en la hoja (ignora espacios, comillas y caracteres invisibles). */
+function limpiarClientId_(v) {
+  var m = String(v || '').match(/[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com/i);
+  return m ? m[0].toLowerCase() : '';
+}
+
 function falloLogin_(email, motivo, mensaje) {
   try {
     conLock_(function () {

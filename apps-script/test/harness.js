@@ -232,14 +232,14 @@ function crearEntorno() {
     /** Registra un idToken válido para tokeninfo. */
     token(idToken, email, extra) {
       tokens[idToken] = Object.assign({
-        aud: 'CLIENTE-TEST.apps.googleusercontent.com', iss: 'https://accounts.google.com',
+        aud: '123-clientetest.apps.googleusercontent.com', iss: 'https://accounts.google.com',
         exp: String(Math.floor(Date.now() / 1000) + 3600), email, email_verified: 'true'
       }, extra || {});
     },
     /** setup + client id + sesión iniciada para ambos usuarios. */
     preparar() {
       ctx.setup();
-      env.fijarParametro('oauth_client_id', 'CLIENTE-TEST.apps.googleusercontent.com');
+      env.fijarParametro('oauth_client_id', '123-clientetest.apps.googleusercontent.com');
       env.token('tok-admin', 'imaxxcell880@gmail.com');
       env.token('tok-asis', 'cfcordoba15@gmail.com');
       const a = env.api('login', { idToken: 'tok-admin' });
