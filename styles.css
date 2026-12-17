@@ -338,3 +338,4 @@ td.sel input { width: 20px; height: 20px; }
   .tm-eq-costo { grid-column: 2 / -1; }
 }
 .campo-btn { grid-column: span 1; } .campo-btn .btn { white-space: normal; padding-left: 10px; padding-right: 10px; }
+.tm-acciones { padding: 4px 0 8px; } .pegar-varios[data-por-bodega] > summary { color: var(--acento); }
