@@ -64,6 +64,10 @@ h1.titulo { margin: 2px 0 0; font-size: 24px; font-weight: 700; line-height: 1.2
 .btn-peq { min-height: 36px; padding: 0 12px; font-size: 13px; }
 .tit-exportar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .tit-exportar h2 { margin: 0; }
+.tasa-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.tasa-cab .l { font-size: 13px; color: var(--suave); }
+.tasa-valor { font-size: 28px; font-weight: 800; letter-spacing: -.5px; margin-top: 4px; }
+.tasa-botones { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn-campana { position: relative; }
 .btn-campana .cuenta { font-size: 13px; font-weight: 700; }
 .btn-campana.hay { border-color: var(--acento); color: var(--acento); }

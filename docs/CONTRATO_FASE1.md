@@ -100,3 +100,15 @@ Prefijos de id: `EQ-` equipos, `BO-` bodegas, `TE-` terceros, `VE-` ventas, `AB-
   - Script Python que convierte `../datos/*.csv` en `JOTA_DB_inicial.xlsx`, con una hoja por pestaña y los encabezados exactos. Se sube a Drive y se abre como hoja de Google.
   - `demo-data.json` para el modo demostración de la app.
   - `GUIA_INSTALACION.md` para alguien que no programa.
+
+## Tasa USDT automática (agregado el 17-dic-2026)
+
+| Acción | Rol | Entrada | Salida |
+|---|---|---|---|
+| `getTasa` | ambos | — | `{valor, fuente, fecha, manual, vence, desactualizada, historial:[{fecha, valor, fuente, usuario}]}` (últimas 48) |
+| `fijarTasaManual` | admin | `{valor}` entre 1.000 y 10.000 | tasa vigente; vale hasta las 23:59 del día. VALIDATION si está fuera de rango |
+| `quitarTasaManual` | admin | — | tasa vigente; VALIDATION si no hay manual activa |
+
+- `getInicio` agrega `tasa: {valor, fuente, fecha, manual, vence, desactualizada}`.
+- Activador `actualizarTasa` cada 15 min: Binance P2P (compra de USDT en COP, mediana de los 5 anuncios más baratos que aceptan `tasa_monto_referencia` pesos, 5.000.000 por defecto); si falla, CoinGecko. Guarda `tasa_auto`, `tasa_auto_fuente`, `tasa_auto_fecha` y `tasa_auto_detalle` en `parametros`, y una fila por hora en `tasas_dia`.
+- `tasa_usdt_hoy` queda como copia de la tasa vigente, para leerla en la hoja. El sistema usa `tasaVigente_()`: manual vigente → automática → `tasa_usdt_hoy`. La automática se marca desactualizada después de 90 minutos.

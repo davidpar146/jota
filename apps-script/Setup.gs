@@ -89,6 +89,10 @@ function instalarActivadores() {
     ScriptApp.newTrigger('enviarCorreoAvisos').timeBased().everyMinutes(15).create();
     creados.push('enviarCorreoAvisos');
   }
+  if (existentes.indexOf('actualizarTasa') === -1) {
+    ScriptApp.newTrigger('actualizarTasa').timeBased().everyMinutes(15).create();
+    creados.push('actualizarTasa');
+  }
   if (existentes.indexOf('respaldoDiario') === -1) {
     ScriptApp.newTrigger('respaldoDiario').timeBased().atHour(2).everyDays(1).inTimezone(ZONA).create();
     creados.push('respaldoDiario');
@@ -102,5 +106,6 @@ function instalar() {
   var informe = setup();
   carpetaRespaldo_();
   var act = instalarActivadores();
+  try { actualizarTasa(); } catch (e) { console.warn('Primera tasa no disponible: ' + e); }
   return { setup: informe, activadores: act };
 }

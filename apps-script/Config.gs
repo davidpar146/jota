@@ -55,7 +55,8 @@ var PREFIJOS = {
 function parametrosIniciales_() {
   var lista = [
     ['oauth_client_id', '', 'ID de cliente OAuth (Google Cloud). Obligatorio para el ingreso.'],
-    ['tasa_usdt_hoy', 3570, 'Tasa USDT de hoy en pesos'],
+    ['tasa_usdt_hoy', 3570, 'Tasa vigente (copia para leer en la hoja; la calcula el sistema)'],
+    ['tasa_monto_referencia', 5000000, 'Binance P2P: solo anuncios que aceptan una compra de este valor en pesos'],
     ['semaforo_credito_amarillo', 15, 'Días desde la factura para amarillo'],
     ['semaforo_credito_rojo', 30, 'Días desde la factura para rojo'],
     ['semaforo_consig_amarillo', 1, 'Días desde la entrega en consignación para amarillo'],

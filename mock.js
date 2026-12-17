@@ -12,7 +12,7 @@
   var EMAIL_ADMIN = 'imaxxcell880@gmail.com';
   var CLAVE = 'jota_demo_estado';
   var SESIONES = 'jota_demo_sesiones';
-  var ADMIN_SOLO = { crearBodega: 1, eliminarBodega: 1, getNotificaciones: 1, marcarLeidas: 1, getBitacora: 1 };
+  var ADMIN_SOLO = { crearBodega: 1, eliminarBodega: 1, getNotificaciones: 1, marcarLeidas: 1, getBitacora: 1, fijarTasaManual: 1, quitarTasaManual: 1 };
   var VIVOS = { disponible: 1, consignado: 1, reparacion: 1 };
 
   var E = null;           // estado
@@ -191,7 +191,7 @@
       if (admin) r.costo = eqs.reduce(function (a, e) { return a + (Number(e.costo_total) || 0); }, 0);
       return r;
     });
-    return ok({ kpis: kpis, alertas: alertas, porBodega: porBodega });
+    return ok({ kpis: kpis, alertas: alertas, porBodega: porBodega, tasa: tasaVigente() });
   };
 
   A.listarBodegas = function () { return ok(E.bodegas.map(vistaBodega)); };
@@ -309,6 +309,38 @@
       return true;
     }).slice().reverse().slice(0, lim);
     return ok(r.map(function (b) { return { fecha: b.fecha, usuario: b.usuario, accion: b.accion, tabla: b.tabla, ref_id: b.ref_id, detalle: b.detalle }; }));
+  };
+
+  // ---------- Tasa USDT (demostración: valor fijo de ejemplo, como si viniera de Binance P2P) ----------
+  function tasaEstado() {
+    if (!E.tasa) E.tasa = { auto: 3452.5, fuente: 'Binance P2P', fecha: ahora(), manual: null, vence: '', historial: [] };
+    return E.tasa;
+  }
+  function tasaVigente() {
+    var t = tasaEstado();
+    if (t.manual && ahora() <= t.vence) return { valor: t.manual, fuente: 'Manual', fecha: t.fechaManual, manual: true, vence: t.vence, desactualizada: false };
+    return { valor: t.auto, fuente: t.fuente, fecha: t.fecha, manual: false, vence: '', desactualizada: false };
+  }
+  A.getTasa = function () {
+    var v = tasaVigente(), t = tasaEstado();
+    v.historial = t.historial.slice().reverse().concat([{ fecha: t.fecha, valor: t.auto, fuente: t.fuente, usuario: 'automático' }]);
+    return ok(v);
+  };
+  A.fijarTasaManual = function (d, ses) {
+    var v = Number(d.valor);
+    if (!(v >= 1000 && v <= 10000)) return err('VALIDATION', 'Escriba una tasa entre $ 1.000 y $ 10.000 pesos por USDT.');
+    var t = tasaEstado(), antes = tasaVigente().valor;
+    t.manual = v; t.vence = ahora().slice(0, 10) + ' 23:59'; t.fechaManual = ahora();
+    t.historial.push({ fecha: ahora(), valor: v, fuente: 'manual', usuario: ses.email });
+    E.bitacora.push({ fecha: ahora(), usuario: ses.email, accion: 'fijarTasaManual', tabla: 'parametros', ref_id: 'tasa_manual', detalle: 'tasa: ' + antes + ' → ' + v });
+    return ok(tasaVigente());
+  };
+  A.quitarTasaManual = function (d, ses) {
+    var t = tasaEstado();
+    if (!tasaVigente().manual) return err('VALIDATION', 'No hay una tasa manual activa.');
+    t.manual = null; t.vence = '';
+    E.bitacora.push({ fecha: ahora(), usuario: ses.email, accion: 'quitarTasaManual', tabla: 'parametros', ref_id: 'tasa_manual', detalle: 'vuelve la automática' });
+    return ok(tasaVigente());
   };
 
   /** Punto de entrada: recibe {action, session, data} y responde como el Web App. */

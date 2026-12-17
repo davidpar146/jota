@@ -5,6 +5,7 @@
 
 function accionGetInicio_(data, usuario) {
   var esAdmin = usuario.rol === 'admin';
+  var tasa = tasaVigente_();
   var bodegas = filas_('bodegas');
   var porBod = {};
   bodegas.forEach(function (b) {
@@ -57,7 +58,7 @@ function accionGetInicio_(data, usuario) {
       { label: 'Cartera por cobrar', valor: carteraTotal, formato: 'cop', nota: cartera.length + ' clientes, ' + enRojo + ' en rojo' },
       { label: 'Clientes en rojo', valor: enRojo, formato: 'num', nota: enAmarillo + ' en amarillo' },
       { label: 'En consignación', valor: consigSaldo, formato: 'cop', nota: consig.length + ' equipos, ' + consigRojo + ' en rojo' },
-      { label: 'Tasa USDT hoy', valor: parametroNum_('tasa_usdt_hoy', 0), formato: 'cop', nota: 'parámetro tasa_usdt_hoy' }
+      { label: 'Tasa USDT hoy', valor: tasa.valor, formato: 'cop', nota: notaTasa_(tasa) }
     ];
   } else {
     kpis = [
@@ -86,5 +87,12 @@ function accionGetInicio_(data, usuario) {
     if (noLeidas) alertas.push({ nivel: 'info', texto: noLeidas + ' avisos sin leer' });
   }
 
-  return { kpis: kpis, alertas: alertas, porBodega: listaBod };
+  if (tasa.desactualizada && esAdmin) alertas.push({ nivel: 'amarillo', texto: 'La tasa USDT no se ha podido actualizar sola' + (tasa.fecha ? ' desde ' + tasa.fecha : '') + '. Revise Inicio › Tasa USDT o fíjela a mano.' });
+  return { kpis: kpis, alertas: alertas, porBodega: listaBod, tasa: { valor: tasa.valor, fuente: tasa.fuente, fecha: tasa.fecha, manual: tasa.manual, vence: tasa.vence || '', desactualizada: tasa.desactualizada } };
+}
+
+function notaTasa_(t) {
+  if (t.manual) return 'manual hasta las 23:59 de hoy';
+  if (!t.fecha) return t.fuente;
+  return t.fuente + ' · ' + String(t.fecha).slice(11) + (t.desactualizada ? ' (desactualizada)' : '');
 }

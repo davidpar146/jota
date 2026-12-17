@@ -145,12 +145,64 @@
 
   var S = {};
 
+  // ---------- TASA USDT ----------
+  function fmtTasa(v) { return '$ ' + Number(v || 0).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+  function tarjetaTasa(ctx, t) {
+    var estado = t.manual ? U.sem('amarillo', 'Manual hasta las 23:59') : t.desactualizada ? U.sem('rojo', 'Desactualizada') : U.sem('verde', 'Automática');
+    var detalle = t.manual ? 'Fijada a mano' + (t.fecha ? ' a las ' + String(t.fecha).slice(11, 16) : '') + '. Mañana vuelve la automática.'
+      : (t.fuente || '') + (t.fecha ? ' · ' + U.fecha(t.fecha) : '') + ' · se actualiza cada 15 minutos';
+    var botones = h('div', { class: 'tasa-botones' },
+      h('button', { type: 'button', class: 'btn btn-peq', 'data-tasa': 'historial', onClick: function () { historialTasa(); } }, 'Historial'));
+    if (ctx.admin) {
+      botones.appendChild(h('button', { type: 'button', class: 'btn btn-peq', 'data-tasa': 'manual', onClick: function () { fijarManual(); } }, 'Fijar a mano'));
+      if (t.manual) botones.appendChild(h('button', { type: 'button', class: 'btn btn-peq', 'data-tasa': 'quitar', onClick: function () {
+        U.confirmar('Volver a la tasa automática', 'Se quita la tasa manual y vuelve la de Binance P2P.', 'Volver a la automática').then(function (si) {
+          if (!si) return;
+          API.llamar('quitarTasaManual').then(function () { ctx.recargar(); }, function (e) { ctx.avisar('error', e.message); });
+        });
+      } }, 'Volver a la automática'));
+    }
+    function fijarManual() {
+      var m = U.modal('Fijar la tasa a mano');
+      var inp = h('input', { type: 'number', inputmode: 'decimal', step: '0.01', min: '1000', max: '10000', value: String(t.valor || ''), 'aria-label': 'Tasa en pesos por USDT' });
+      var msg = h('div', { class: 'mensajes' });
+      m.cuerpo.appendChild(h('p', { style: 'margin:0;font-size:14px;line-height:1.5' }, 'Por ejemplo, la tasa que pagó hoy en la wallet. Vale hasta las 23:59 de hoy; después vuelve sola la automática.'));
+      m.cuerpo.appendChild(campo('Pesos por 1 USDT', inp));
+      m.cuerpo.appendChild(msg);
+      var guardar = h('button', { type: 'button', class: 'btn btn-pri', onClick: function () {
+        guardar.disabled = true;
+        API.llamar('fijarTasaManual', { valor: Number(String(inp.value).replace(',', '.')) }).then(function () { m.cerrar(); ctx.recargar(); },
+          function (e) { guardar.disabled = false; U.vaciar(msg).appendChild(U.aviso('error', e.message)); });
+      } }, 'Guardar tasa');
+      m.pie.appendChild(h('button', { type: 'button', class: 'btn', onClick: function () { m.cerrar(); } }, 'Cancelar'));
+      m.pie.appendChild(guardar);
+      setTimeout(function () { inp.focus(); inp.select(); }, 50);
+    }
+    function historialTasa() {
+      var m = U.modal('Historial de la tasa USDT');
+      m.cuerpo.appendChild(h('div', { class: 'vacio' }, 'Cargando…'));
+      API.llamar('getTasa').then(function (r) {
+        U.vaciar(m.cuerpo).appendChild(h('div', { style: 'overflow-x:auto' }, tabla([
+          { t: 'Fecha', v: function (x) { return U.fecha(x.fecha); }, prin: true },
+          { t: 'Tasa', v: function (x) { return fmtTasa(x.valor); }, n: true },
+          { t: 'Fuente', v: function (x) { return x.fuente === 'manual' ? 'Manual' : x.fuente; } },
+          { t: 'Quién', v: function (x) { return x.usuario === 'automático' ? 'Automático' : (NOMBRES_USU[x.usuario] || x.usuario); } }
+        ], r.historial || [], { compacta: true, vacio: 'Todavía no hay historial.' })));
+        m.cuerpo.appendChild(h('p', { class: 'nota' }, 'Se guarda una lectura por hora y cada cambio manual (pestaña tasas_dia de la hoja).'));
+      }, function (e) { U.vaciar(m.cuerpo).appendChild(U.aviso('error', e.message)); });
+    }
+    return h('section', { class: 'card tasa', 'data-seccion': 'tasa' },
+      h('div', { class: 'tasa-cab' }, h('div', null, h('div', { class: 'l' }, 'Tasa USDT hoy (pesos por 1 USDT)'), h('div', { class: 'tasa-valor' }, fmtTasa(t.valor))), estado),
+      h('p', { class: 'nota', style: 'margin:4px 0 10px' }, detalle), botones);
+  }
+
   // ---------- INICIO ----------
   S.inicio = function (ctx) {
     cargando(ctx.root);
     return API.llamar('getInicio').then(function (d) {
       var root = U.vaciar(ctx.root);
-      root.appendChild(h('div', { class: 'kpis' }, (d.kpis || []).map(function (k) {
+      if (d.tasa) root.appendChild(tarjetaTasa(ctx, d.tasa));
+      root.appendChild(h('div', { class: 'kpis' }, (d.kpis || []).filter(function (k) { return !(d.tasa && /^Tasa USDT/.test(k.label)); }).map(function (k) {
         var v = k.valor;
         if (typeof v === 'number') v = (k.tipo || k.formato) === 'cop' ? (Math.abs(v) >= 1e6 ? U.millones(v) : U.cop(v)) : U.entero(v);
         return kpi(k.label, v, k.nota);

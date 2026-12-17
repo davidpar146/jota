@@ -127,6 +127,7 @@ function crearEntorno() {
   const archivoDB = new Archivo('JOTA_DB', drive);
   const tokens = {}; // idToken → respuesta de tokeninfo
   const fetches = [];
+  const web = {}; // prefijo de URL → {code, body} o función (url, opts) → {code, body}
   const props = new Map();
   let lockTomado = false;
 
@@ -150,8 +151,14 @@ function crearEntorno() {
       })
     },
     UrlFetchApp: {
-      fetch: (url) => {
+      fetch: (url, opts) => {
         fetches.push(url);
+        for (const [pref, r] of Object.entries(web)) {
+          if (String(url).indexOf(pref) === 0) {
+            const x = typeof r === 'function' ? r(url, opts) : r;
+            return { getResponseCode: () => x.code, getContentText: () => (typeof x.body === 'string' ? x.body : JSON.stringify(x.body)) };
+          }
+        }
         const tok = decodeURIComponent(String(url).split('id_token=')[1] || '');
         const r = tokens[tok];
         return {
@@ -203,7 +210,7 @@ function crearEntorno() {
   }
 
   const env = {
-    ctx, libro, cache, correos, activadores, drive, tokens, fetches, archivoDB,
+    ctx, libro, cache, correos, activadores, drive, tokens, fetches, archivoDB, web,
     /** Fija "ahora" (ISO con zona, p. ej. '2026-12-16T10:00:00-05:00'). */
     reloj(iso) { vm.runInContext(`RELOJ_ = ${JSON.stringify(iso)};`, ctx); },
     /** Llama la API como lo haría la app (doPost con texto JSON). */

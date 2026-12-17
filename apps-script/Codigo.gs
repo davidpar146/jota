@@ -28,7 +28,10 @@ function acciones_() {
   getConsignaciones: { fn: accionGetConsignaciones_, roles: AMBOS },
   getNotificaciones: { fn: accionGetNotificaciones_, roles: SOLO_ADMIN },
   marcarLeidas: { fn: accionMarcarLeidas_, roles: SOLO_ADMIN },
-  getBitacora: { fn: accionGetBitacora_, roles: SOLO_ADMIN }
+  getBitacora: { fn: accionGetBitacora_, roles: SOLO_ADMIN },
+  getTasa: { fn: accionGetTasa_, roles: AMBOS },
+  fijarTasaManual: { fn: accionFijarTasaManual_, roles: SOLO_ADMIN },
+  quitarTasaManual: { fn: accionQuitarTasaManual_, roles: SOLO_ADMIN }
   };
 }
 

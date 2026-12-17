@@ -52,7 +52,8 @@ test('instalarActivadores no duplica', () => {
   env.ctx.setup();
   env.ctx.instalarActivadores();
   env.ctx.instalarActivadores();
-  assert.equal(env.activadores.length, 2);
+  assert.equal(env.activadores.length, 3);
+  assert.equal(env.activadores.find((t) => t.fn === 'actualizarTasa').cfg.everyMinutes, 15);
   assert.equal(env.activadores.find((t) => t.fn === 'enviarCorreoAvisos').cfg.everyMinutes, 15);
   assert.equal(env.activadores.find((t) => t.fn === 'respaldoDiario').cfg.atHour, 2);
 });
@@ -349,4 +350,78 @@ test('login: el oauth_client_id pegado con espacios, comillas o invisibles igual
   assert.match(m.error, /La app usa el ID 123-clientetes.*la hoja .* tiene 999-otro\.apps/);
   env.fijarParametro('oauth_client_id', 'algo raro');
   assert.match(env.api('login', { idToken: 'tok-x' }).error, /no parece un ID de cliente/);
+});
+
+const BINANCE = 'https://p2p.binance.com/';
+const GECKO = 'https://api.coingecko.com/';
+const anuncios = (precios) => ({ code: 200, body: { code: '000000', success: true, data: precios.map((p) => ({ adv: { price: String(p) } })) } });
+
+test('tasa: Binance P2P (mediana de 5), historial por hora, vigente en Inicio', () => {
+  const env = crearEntorno().preparar();
+  env.reloj('2026-12-17T10:05:00-05:00');
+  let cuerpo = null;
+  env.web[BINANCE] = (url, opts) => { cuerpo = JSON.parse(opts.payload); return anuncios([3449.5, 3452, 3452.89, 3452.9, 3453, 3460, 3999]); };
+  const t = env.ctx.actualizarTasa();
+  assert.equal(t.valor, 3452.89);
+  assert.equal(t.fuente, 'Binance P2P');
+  assert.deepEqual([cuerpo.asset, cuerpo.fiat, cuerpo.tradeType, cuerpo.transAmount], ['USDT', 'COP', 'BUY', '5000000']);
+  const r = env.api('getTasa', {}, env.asis);
+  assert.equal(r.ok, true);
+  assert.equal(r.data.valor, 3452.89);
+  assert.equal(r.data.desactualizada, false);
+  assert.equal(env.filas('tasas_dia').length, 1);
+  env.reloj('2026-12-17T10:20:00-05:00');
+  env.web[BINANCE] = anuncios([3460, 3461, 3462, 3463, 3464]);
+  env.ctx.actualizarTasa();
+  assert.equal(env.filas('tasas_dia').length, 1, 'una fila por hora');
+  env.reloj('2026-12-17T11:01:00-05:00');
+  env.ctx.actualizarTasa();
+  assert.equal(env.filas('tasas_dia').length, 2);
+  const ini = env.api('getInicio', {}, env.admin).data;
+  assert.equal(ini.tasa.valor, 3462);
+  assert.equal(ini.kpis.find((k) => k.label === 'Tasa USDT hoy').valor, 3462);
+  assert.equal(env.filas('parametros').find((p) => p.clave === 'tasa_usdt_hoy').valor, 3462);
+});
+
+test('tasa: si Binance falla usa CoinGecko; si todo falla queda la anterior y avisa', () => {
+  const env = crearEntorno().preparar();
+  env.reloj('2026-12-17T10:00:00-05:00');
+  env.web[BINANCE] = { code: 451, body: 'restricted' };
+  env.web[GECKO] = { code: 200, body: { tether: { cop: 3469.96 } } };
+  assert.equal(env.ctx.actualizarTasa().fuente, 'CoinGecko');
+  env.web[GECKO] = { code: 500, body: 'x' };
+  env.reloj('2026-12-17T12:00:00-05:00');
+  assert.equal(env.ctx.actualizarTasa(), null);
+  const ini = env.api('getInicio', {}, env.admin).data;
+  assert.equal(ini.tasa.valor, 3469.96);
+  assert.equal(ini.tasa.desactualizada, true);
+  assert.ok(ini.alertas.some((a) => /no se ha podido actualizar/.test(a.texto)));
+  // valores absurdos se descartan
+  env.web[BINANCE] = anuncios([1, 2, 99999]);
+  assert.equal(env.ctx.actualizarTasa(), null);
+});
+
+test('tasa manual: solo admin, vale hasta las 23:59 y luego vuelve la automática', () => {
+  const env = crearEntorno().preparar();
+  env.reloj('2026-12-17T09:00:00-05:00');
+  env.web[BINANCE] = anuncios([3450, 3451, 3452, 3453, 3454]);
+  env.ctx.actualizarTasa();
+  assert.equal(env.api('fijarTasaManual', { valor: 3500 }, env.asis).code, 'FORBIDDEN');
+  assert.equal(env.api('fijarTasaManual', { valor: 35 }, env.admin).code, 'VALIDATION');
+  const m = env.api('fijarTasaManual', { valor: 3500 }, env.admin);
+  assert.equal(m.ok, true, JSON.stringify(m));
+  assert.deepEqual([m.data.valor, m.data.manual, m.data.vence], [3500, true, '2026-12-17 23:59']);
+  env.reloj('2026-12-17T09:30:00-05:00');
+  env.ctx.actualizarTasa();
+  assert.equal(env.api('getTasa', {}, env.admin).data.valor, 3500, 'la automática no pisa la manual');
+  assert.ok(env.filas('bitacora').some((b) => b.accion === 'fijarTasaManual'));
+  env.reloj('2026-12-18T00:05:00-05:00');
+  env.ctx.actualizarTasa();
+  const d = env.api('getTasa', {}, env.admin).data;
+  assert.deepEqual([d.valor, d.manual], [3452, false]);
+  env.reloj('2026-12-18T08:00:00-05:00');
+  env.api('fijarTasaManual', { valor: 3600 }, env.admin);
+  const q = env.api('quitarTasaManual', {}, env.admin);
+  assert.deepEqual([q.data.manual, q.data.valor], [false, 3452]);
+  assert.equal(env.api('quitarTasaManual', {}, env.admin).code, 'VALIDATION');
 });

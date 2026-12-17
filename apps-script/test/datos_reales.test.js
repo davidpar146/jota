@@ -27,8 +27,10 @@ function entornoReal() {
 test('datos reales: setup no cambia nada y los totales cuadran', { skip: SIN_DATOS }, () => {
   const env = entornoReal();
   const informe = env.ctx.setup();
-  assert.equal(informe.filter((l) => !/orden distinto|no reconocidas/.test(l)).length, 0, 'encabezados completos: ' + informe.join(' | '));
-  assert.equal(env.filas('parametros').length, 56, 'no siembra claves repetidas');
+  // la hoja real se cargó antes de la tasa automática: setup solo agrega la clave nueva
+  assert.equal(informe.filter((l) => !/orden distinto|no reconocidas/.test(l)).join(' | '), 'parametros: sembradas tasa_monto_referencia', 'encabezados completos: ' + informe.join(' | '));
+  assert.equal(env.filas('parametros').length, 57, 'no siembra claves repetidas');
+  assert.equal(env.ctx.setup().filter((l) => !/orden distinto|no reconocidas/.test(l)).length, 0, 'la segunda vez no cambia nada');
   env.fijarParametro('oauth_client_id', '123-clientetest.apps.googleusercontent.com');
   env.token('ta', 'imaxxcell880@gmail.com', { exp: String(Math.floor(Date.parse('2026-12-16T16:00:00Z') / 1000)) });
   env.token('ts', 'cfcordoba15@gmail.com', { exp: String(Math.floor(Date.parse('2026-12-16T16:00:00Z') / 1000)) });
