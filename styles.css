@@ -278,3 +278,18 @@ td.sel input { width: 20px; height: 20px; }
 .pegar-varios textarea { width: 100%; font: inherit; font-family: ui-monospace, monospace; padding: 8px; border-radius: 8px; border: 1px solid #C9D0DA; box-sizing: border-box; }
 .lista-traslado .tit-exportar { margin: 0 0 6px; }
 .campo-btn .btn { font-size: 15px; font-weight: 600; min-height: 44px; }
+
+/* Recepción por lote */
+.botones-foto { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn-grande { min-height: 52px; font-size: 16px; padding-left: 20px; padding-right: 20px; }
+.botones-foto .btn-grande { flex: 1 1 220px; }
+.campos-caja { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.campos-caja input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; }
+.campos-caja input.falta { border-color: #C98A00; background: #FFFBEF; }
+.vista-foto { display: flex; gap: 10px; align-items: center; }
+.vista-foto[hidden] { display: none; }
+.vista-foto img { width: 88px; height: 88px; object-fit: cover; border-radius: 8px; border: 1px solid var(--borde); }
+.vista-foto .nota { margin: 0; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.check input { width: 20px; height: 20px; }
+.sem.largo { white-space: normal; border-radius: 10px; line-height: 1.4; text-align: left; }

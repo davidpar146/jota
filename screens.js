@@ -67,10 +67,10 @@
     return h('div', { class: 'tit-exportar' }, h('h2', null, texto), btnExportar(base, armar));
   }
   function hojaEquipos(lista, admin) {
-    var enc = ['Producto', 'IMEI / serie', 'Procedencia', 'Batería %', 'Ubicación', 'Estado', 'Ingreso', 'Nota'];
+    var enc = ['Producto', 'Categoría', 'Color', 'IMEI / serie', 'IMEI 2', 'Serial', 'EID', 'UPC', 'Procedencia', 'Batería %', 'Ubicación', 'Estado', 'Ingreso', 'Nota'];
     if (admin) enc.push('Costo');
     return { nombre: 'Inventario', encabezados: enc, filas: lista.map(function (e) {
-      var f = [e.producto, String(e.imei || ''), U.procTxt(e.procedencia), nv(e.bateria_pct), e.bodega, U.estadoTxt(e.estado), e.fecha_ingreso || '', e.nota || ''];
+      var f = [e.producto, e.categoria || '', e.color ? colorNorm(e.color) : '', String(e.imei || ''), String(e.imei2 || ''), String(e.serie || ''), String(e.eid || ''), String(e.upc || ''), U.procTxt(e.procedencia), nv(e.bateria_pct), e.bodega, U.estadoTxt(e.estado), e.fecha_ingreso || '', e.nota || ''];
       if (admin) f.push(nv(e.costo_total));
       return f;
     }) };
@@ -766,9 +766,288 @@
         h('section', { class: 'card pila' }, h('h2', null, 'Escanear equipos del pedido'), caja, h('div', null, btnCam),
           campo('IMEI leído', imei), msg,
           h('div', { class: 'campos' }, campos), btn,
-          h('p', { class: 'nota' }, 'Se escanea uno por uno con la cámara, un lector USB/Bluetooth o a mano. Si el IMEI ya existe, el sistema avisa y no lo duplica. El producto, la bodega y la procedencia se conservan para el siguiente equipo.')),
+          h('p', { class: 'nota' }, 'Se escanea uno por uno con la cámara, un lector USB/Bluetooth o a mano. Si el IMEI ya existe, el sistema avisa y no lo duplica. El producto, la bodega y la procedencia se conservan para el siguiente equipo.'),
+          h('p', { class: 'nota' }, '¿Muchos equipos de la misma referencia? ', h('a', { href: '#compras/lote' }, 'Use la recepción por lote'), ': una foto por caja lee todos los códigos.')),
         lista));
       imei.focus();
+    }, function (e) { fallo(ctx, e); });
+  };
+
+  // ---------- RECEPCIÓN POR LOTE (misma referencia, solo cambian los datos de cada caja) ----------
+  var CAMPOS_CAJA = [['imei', 'IMEI 1'], ['imei2', 'IMEI 2'], ['serie', 'Serial'], ['eid', 'EID'], ['upc', 'UPC']];
+  S.lote = function (ctx) {
+    cargando(ctx.root);
+    var pedidos = [bodegas(), API.llamar('listarEquipos', {})];
+    if (ctx.admin) pedidos.push(terceros('proveedor'));
+    return Promise.all(pedidos).then(function (r) {
+      var bods = r[0].filter(function (b) { return !esConsig(b); });
+      var equipos = r[1] || [];
+      var provs = r[2] || [];
+      var modelos = {}, porUpc = {};
+      equipos.forEach(function (e) {
+        if (e.modelo) modelos[e.modelo] = 1; else if (e.producto) modelos[e.producto] = 1;
+        if (e.upc && !porUpc[e.upc]) porUpc[e.upc] = e;
+      });
+      var guardado = U.store.get('lote') || {};
+      var cab0 = guardado.cab || {};
+      var unidades = guardado.unidades || [];
+      var root = U.vaciar(ctx.root);
+
+      // --- 1. Referencia del lote (se llena una vez) ---
+      var dl = h('datalist', { id: 'jota-modelos' }, Object.keys(modelos).sort().map(function (p) { return h('option', { value: p }); }));
+      var prod = h('input', { type: 'text', list: 'jota-modelos', placeholder: 'Ej.: IPHONE 18 PRO MAX', value: cab0.producto || recepPrev.producto, autocomplete: 'off' });
+      var cap = h('input', { type: 'text', placeholder: 'Ej.: 256GB', value: cab0.capacidad || recepPrev.capacidad });
+      var color = h('input', { type: 'text', placeholder: 'Ej.: GLACIER', value: cab0.color || recepPrev.color });
+      var proc = h('select', null, Object.keys(U.PROC).map(function (k) { return h('option', { value: k, selected: (cab0.procedencia || recepPrev.procedencia) === k }, U.PROC[k]); }));
+      var bat = h('input', { type: 'number', min: '0', max: '100', inputmode: 'numeric', placeholder: 'Opcional', value: cab0.bateria || '' });
+      var bod = h('select', null, bods.map(function (b) { return h('option', { value: b.id, selected: (cab0.bodega || recepPrev.bodega) === b.id }, b.nombre); }));
+      var nota = h('input', { type: 'text', placeholder: 'Opcional (va en todos)', value: cab0.nota || '' });
+      var costo = ctx.admin ? h('input', { type: 'number', min: '0', inputmode: 'numeric', placeholder: 'Opcional', value: cab0.costo || '' }) : null;
+      var prov = ctx.admin ? h('select', null, h('option', { value: '' }, 'Sin proveedor'), provs.map(function (p) { return h('option', { value: p.id, selected: (cab0.proveedor || recepPrev.proveedor) === p.id }, p.nombre); })) : null;
+      var msgRef = h('div', { class: 'mensajes' });
+      function cabecera() {
+        return { producto: prod.value.trim(), capacidad: cap.value.trim(), color: color.value.trim(), procedencia: proc.value, bateria: bat.value, bodega: bod.value, nota: nota.value.trim(), costo: costo ? costo.value : '', proveedor: prov ? prov.value : '' };
+      }
+      function guardar() { U.store.set('lote', { cab: cabecera(), unidades: unidades }); }
+      [prod, cap, color, proc, bat, bod, nota, costo, prov].forEach(function (c) { if (c) c.addEventListener('change', guardar); });
+      function referenciaPorUpc(upc) {
+        var e = porUpc[upc];
+        if (!e || prod.value.trim()) return;
+        prod.value = e.modelo || e.producto; cap.value = e.capacidad || ''; color.value = e.color || '';
+        guardar();
+        U.vaciar(msgRef).appendChild(U.aviso('info', 'Referencia llenada por el UPC ' + upc + ' (ya se había recibido antes): ' + e.producto + '. Revísela.'));
+      }
+
+      // --- 2. Datos de cada caja ---
+      var ins = {};
+      CAMPOS_CAJA.forEach(function (c) {
+        ins[c[0]] = h('input', { type: 'text', class: 'imei-input caja-' + c[0], autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': c[1], placeholder: c[0] === 'imei' ? 'IMEI 1 (o serial si no tiene)' : 'Opcional' });
+      });
+      var estadoCaja = h('div', { class: 'mensajes', 'aria-live': 'polite' });
+      var auto = h('input', { type: 'checkbox', checked: cab0.auto === undefined ? true : cab0.auto });
+      var vistaFoto = h('div', { class: 'vista-foto', hidden: true });
+      function leerCaja() {
+        var u = {};
+        CAMPOS_CAJA.forEach(function (c) { u[c[0]] = U.limpiarCodigo(ins[c[0]].value); });
+        return u;
+      }
+      function ponerCaja(u) {
+        CAMPOS_CAJA.forEach(function (c) { ins[c[0]].value = u[c[0]] || ''; ins[c[0]].classList.toggle('falta', !u[c[0]]); });
+      }
+      function limpiarCaja() { ponerCaja({}); CAMPOS_CAJA.forEach(function (c) { ins[c[0]].classList.remove('falta'); }); vistaFoto.hidden = true; U.vaciar(vistaFoto); }
+      // Lector USB/Bluetooth o escribir: Enter pasa al siguiente campo; si el código es de otro tipo, se acomoda solo.
+      CAMPOS_CAJA.forEach(function (c, i) {
+        ins[c[0]].addEventListener('keydown', function (ev) {
+          if (ev.key !== 'Enter') return;
+          ev.preventDefault();
+          var v = U.limpiarCodigo(ins[c[0]].value);
+          if (v) {
+            var k = Scanner.clasificar([{ texto: v, formato: '' }]);
+            var destino = k.eid ? 'eid' : k.upc ? 'upc' : k.imei ? (c[0] === 'imei2' || (c[0] !== 'imei' && ins.imei.value) ? 'imei2' : 'imei') : k.serie ? 'serie' : c[0];
+            if (destino === 'imei2' && !ins.imei.value) destino = 'imei';
+            if (destino !== c[0]) { ins[c[0]].value = ''; ins[destino].value = destino === 'serie' ? k.serie : destino === 'upc' ? k.upc : v; }
+            if (destino === 'upc') referenciaPorUpc(ins.upc.value);
+          }
+          var sig = CAMPOS_CAJA.filter(function (x) { return !ins[x[0]].value; })[0];
+          if (sig && v) ins[sig[0]].focus(); else if (!sig) agregarCaja();
+        });
+      });
+
+      function mismaCaja(a, b) {
+        return ['imei', 'imei2', 'serie', 'eid'].some(function (k) {
+          return a[k] && [b.imei, b.imei2, b.serie, b.eid].indexOf(a[k]) >= 0;
+        });
+      }
+      function agregarCaja(desdeFoto) {
+        var u = leerCaja();
+        U.vaciar(estadoCaja);
+        if (!u.imei && u.serie) { u.imei = u.serie; }
+        if (!u.imei) { estadoCaja.appendChild(U.aviso('error', 'Falta el IMEI 1 (o el serial si el equipo no tiene IMEI).')); ins.imei.focus(); return false; }
+        var v = U.validarCodigo(u.imei);
+        if (!v.ok) { estadoCaja.appendChild(U.aviso('error', 'IMEI 1: ' + v.msg)); ins.imei.focus(); return false; }
+        if (u.imei2 && !/^\d{15}$/.test(u.imei2)) { estadoCaja.appendChild(U.aviso('error', 'El IMEI 2 debe tener 15 dígitos.')); ins.imei2.focus(); return false; }
+        if (u.eid && !/^\d{32}$/.test(u.eid)) { estadoCaja.appendChild(U.aviso('error', 'El EID debe tener 32 dígitos.')); ins.eid.focus(); return false; }
+        var rep = unidades.filter(function (x) { return mismaCaja(u, x); })[0];
+        if (rep) { U.pitido(true); estadoCaja.appendChild(U.aviso('adv', 'Esa caja ya está en el lote (equipo ' + (unidades.indexOf(rep) + 1) + ', IMEI ' + rep.imei + '). No se agregó otra vez.')); limpiarCaja(); return false; }
+        var k = Scanner.clasificar([u.imei, u.imei2].filter(Boolean).map(function (t) { return { texto: t, formato: '' }; }));
+        u.avisos = k.avisos.slice();
+        var upc0 = (unidades.filter(function (x) { return x.upc; })[0] || {}).upc;
+        if (u.upc && upc0 && u.upc !== upc0) u.avisos.push('UPC distinto al del lote (' + upc0 + '): puede ser otra referencia o color.');
+        u.estado = 'revisando';
+        unidades.push(u);
+        guardar();
+        U.pitido(false);
+        if (u.upc) referenciaPorUpc(u.upc);
+        estadoCaja.appendChild(U.aviso('ok', 'Equipo ' + unidades.length + ' agregado: IMEI ' + u.imei + (desdeFoto ? '. Tome la foto de la siguiente caja.' : '.')));
+        limpiarCaja();
+        pintarLote();
+        // ¿Ya existe en el inventario?
+        API.llamar('buscarImei', { imei: u.imei }).then(function (eq) {
+          u.estado = eq ? 'existe' : 'ok';
+          if (eq) { u.avisos.push('Ya está registrado en ' + eq.bodega + ' (' + eq.producto + ').'); U.pitido(true); }
+          guardar(); pintarLote();
+        }, function () { u.estado = 'ok'; pintarLote(); });
+        if (!desdeFoto) ins.imei.focus();
+        return true;
+      }
+
+      function mostrarLectura(res, archivo) {
+        U.vaciar(vistaFoto);
+        vistaFoto.hidden = false;
+        var url = URL.createObjectURL(archivo);
+        var img = h('img', { src: url, alt: 'Foto de la etiqueta' });
+        img.onload = function () { setTimeout(function () { URL.revokeObjectURL(url); }, 500); };
+        vistaFoto.appendChild(img);
+        vistaFoto.appendChild(h('p', { class: 'nota' }, 'Foto de ' + res.ancho + ' × ' + res.alto + ' px · ' + res.codigos.length + ' códigos leídos en ' + (res.ms / 1000).toFixed(1) + ' s'));
+      }
+      function procesarFoto(archivo) {
+        return Scanner.leerFoto(archivo).then(function (res) {
+          var k = Scanner.clasificar(res.codigos);
+          ponerCaja(k);
+          mostrarLectura(res, archivo);
+          var faltan = CAMPOS_CAJA.filter(function (c) { return !k[c[0]]; }).map(function (c) { return c[1]; });
+          return { k: k, faltan: faltan, res: res };
+        });
+      }
+      var btnFoto = h('button', { type: 'button', class: 'btn btn-pri btn-grande', 'data-foto': '1' }, 'Tomar foto de la etiqueta');
+      var btnGaleria = h('button', { type: 'button', class: 'btn', 'data-galeria': '1' }, 'Elegir varias fotos');
+      var progreso = h('div', { class: 'mensajes', 'aria-live': 'polite' });
+      btnFoto.addEventListener('click', function () {
+        Scanner.tomarFotos(false).then(function (fs) {
+          if (!fs.length) return;
+          btnFoto.disabled = true;
+          U.vaciar(estadoCaja).appendChild(U.aviso('info', 'Leyendo los códigos de la foto…'));
+          procesarFoto(fs[0]).then(function (x) {
+            btnFoto.disabled = false;
+            U.vaciar(estadoCaja);
+            if (!x.k.imei && !x.k.serie) { U.pitido(true); estadoCaja.appendChild(U.aviso('error', 'No se leyó ningún IMEI ni serial. Tome la foto más cerca, con buena luz y sin reflejos, o escríbalos.')); return; }
+            x.k.avisos.forEach(function (a) { estadoCaja.appendChild(U.aviso('adv', a)); });
+            var listos = x.k.imei && (x.k.serie || x.k.imei2);
+            if (auto.checked && listos && !x.k.avisos.length) agregarCaja(true);
+            else estadoCaja.appendChild(U.aviso(x.faltan.length ? 'adv' : 'ok', (x.faltan.length ? 'No se leyó: ' + x.faltan.join(', ') + '. Puede escribirlo, ' : 'Se leyeron todos los datos. ') + 'Revise y presione "Agregar al lote".'));
+          }, function (e) { btnFoto.disabled = false; U.vaciar(estadoCaja).appendChild(U.aviso('error', e.message || 'No se pudo leer la foto.')); });
+        });
+      });
+      btnGaleria.addEventListener('click', function () {
+        Scanner.tomarFotos(true).then(function (fs) {
+          if (!fs.length) return;
+          btnGaleria.disabled = btnFoto.disabled = true;
+          var bien = 0, revisar = [];
+          fs.reduce(function (pr, f, i) {
+            return pr.then(function () {
+              U.vaciar(progreso).appendChild(U.aviso('info', 'Leyendo foto ' + (i + 1) + ' de ' + fs.length + '…'));
+              return procesarFoto(f).then(function (x) {
+                if ((x.k.imei || x.k.serie) && !x.k.avisos.length && agregarCaja(true)) bien++;
+                else revisar.push((f.name || 'foto ' + (i + 1)) + (x.k.imei || x.k.serie ? ' (' + (x.k.imei || x.k.serie) + ': ' + (x.k.avisos.join(' ') || 'repetida') + ')' : ' (sin IMEI ni serial)'));
+              }, function () { revisar.push((f.name || 'foto ' + (i + 1)) + ' (no se pudo abrir)'); });
+            });
+          }, Promise.resolve()).then(function () {
+            btnGaleria.disabled = btnFoto.disabled = false;
+            limpiarCaja();
+            U.vaciar(estadoCaja);
+            U.vaciar(progreso).appendChild(U.aviso(revisar.length ? 'adv' : 'ok', 'Fotos leídas: ' + fs.length + '. Agregadas al lote: ' + bien + '.' + (revisar.length ? ' Para revisar a mano: ' + revisar.join(' · ') : '')));
+          });
+        });
+      });
+      var btnCambiar = h('button', { type: 'button', class: 'btn btn-peq', onClick: function () { var a = ins.imei.value; ins.imei.value = ins.imei2.value; ins.imei2.value = a; } }, 'Intercambiar IMEI 1 y 2');
+      var btnAgregar = h('button', { type: 'button', class: 'btn btn-pri', 'data-agregar': '1', onClick: function () { agregarCaja(false); } }, 'Agregar al lote');
+      var btnLimpiar = h('button', { type: 'button', class: 'btn btn-peq', onClick: function () { limpiarCaja(); U.vaciar(estadoCaja); } }, 'Limpiar');
+      auto.addEventListener('change', function () { cab0.auto = auto.checked; guardar(); });
+
+      // --- 3. El lote ---
+      var zonaLote = h('section', { class: 'card tabla' });
+      var msgLote = h('div', { class: 'mensajes', 'aria-live': 'assertive' });
+      var btnRegistrar = h('button', { type: 'button', class: 'btn btn-pri btn-grande', 'data-registrar-lote': '1' }, 'Registrar lote');
+      function pintarLote() {
+        U.vaciar(zonaLote);
+        var malos = unidades.filter(function (u) { return u.estado === 'existe'; }).length;
+        zonaLote.appendChild(h('div', { class: 'tit-exportar' }, h('h2', null, 'Lote · ' + unidades.length + (unidades.length === 1 ? ' equipo' : ' equipos')),
+          unidades.length ? h('button', { type: 'button', class: 'btn btn-peq', onClick: function () {
+            U.confirmar('Vaciar el lote', '¿Quitar los ' + unidades.length + ' equipos de la lista? No se ha registrado nada todavía.', 'Sí, vaciar', true).then(function (si) { if (si) { unidades = []; guardar(); pintarLote(); } });
+          } }, 'Vaciar lote') : null));
+        zonaLote.appendChild(tabla([
+          { t: '#', v: function (u) { return String(unidades.indexOf(u) + 1); }, n: true },
+          { t: 'IMEI 1', v: function (u) { return u.imei; }, cls: 'mono', prin: true },
+          { t: 'IMEI 2', v: function (u) { return u.imei2; }, cls: 'mono' },
+          { t: 'Serial', v: function (u) { return u.serie; }, cls: 'mono' },
+          { t: 'EID', v: function (u) { return u.eid ? '…' + u.eid.slice(-8) : ''; }, cls: 'mono' },
+          { t: 'UPC', v: function (u) { return u.upc; }, cls: 'mono' },
+          { t: 'Revisión', v: function (u) {
+            var largo = function (n) { n.classList.add('largo'); return n; };
+            if (u.estado === 'existe') return largo(U.sem('rojo', u.avisos[u.avisos.length - 1]));
+            if (u.avisos && u.avisos.length) return largo(U.sem('amarillo', u.avisos.join(' ')));
+            return u.estado === 'revisando' ? 'Revisando…' : U.sem('verde', 'Listo');
+          } },
+          { t: '', v: function (u) { return h('button', { type: 'button', class: 'btn btn-peq', 'aria-label': 'Quitar ' + u.imei, onClick: function () { unidades = unidades.filter(function (x) { return x !== u; }); guardar(); pintarLote(); } }, 'Quitar'); } }
+        ], unidades, { vacio: 'Aún no hay equipos en el lote. Tome la foto de la etiqueta de la primera caja.' }));
+        btnRegistrar.disabled = !unidades.length || malos > 0;
+        btnRegistrar.textContent = unidades.length ? 'Registrar lote · ' + unidades.length + (unidades.length === 1 ? ' equipo' : ' equipos') : 'Registrar lote';
+        zonaLote.appendChild(h('div', { class: 'pila', style: 'padding:10px 8px' }, btnRegistrar, msgLote,
+          malos ? U.aviso('error', 'Quite los equipos marcados en rojo (ya están registrados) para poder registrar el lote.') : null));
+      }
+      btnRegistrar.addEventListener('click', function () {
+        var c = cabecera();
+        U.vaciar(msgLote);
+        if (!c.producto) { msgLote.appendChild(U.aviso('error', 'Escriba el producto (la referencia del lote) arriba.')); prod.focus(); return; }
+        if (!c.bodega) { msgLote.appendChild(U.aviso('error', 'Elija la bodega de llegada.')); return; }
+        var nombre = [c.producto, c.capacidad, c.color].filter(Boolean).join(' ');
+        U.confirmar('Registrar lote', 'Se registran ' + unidades.length + ' × ' + nombre + ' (' + U.PROC[c.procedencia] + ') en ' + bod.options[bod.selectedIndex].text + (ctx.admin && c.costo ? ', costo ' + U.cop(Number(c.costo)) + ' c/u' : '') + '. Se guardan todos o ninguno.', 'Sí, registrar').then(function (si) {
+          if (!si) return;
+          var data = { producto_texto: c.producto, capacidad: c.capacidad, color: c.color, procedencia: c.procedencia, bodega_id: c.bodega, nota: c.nota,
+            unidades: unidades.map(function (u) { return { imei: u.imei, imei2: u.imei2, serie: u.serie, eid: u.eid, upc: u.upc }; }) };
+          if (c.bateria !== '') data.bateria_pct = Number(c.bateria);
+          if (ctx.admin) { if (c.costo !== '') data.costo_cop = Math.round(Number(c.costo)); if (c.proveedor) data.proveedor_id = c.proveedor; }
+          btnRegistrar.disabled = true;
+          btnRegistrar.textContent = 'Registrando…';
+          API.llamar('recibirLote', data).then(function (res) {
+            invalidar();
+            U.pitido(false);
+            recepPrev = { producto: c.producto, capacidad: c.capacidad, color: c.color, procedencia: c.procedencia, bodega: c.bodega, proveedor: c.proveedor };
+            res.equipos.forEach(function (eq) { recibidos.unshift({ hora: U.ahoraISO().slice(11), imei: eq.imei, producto: eq.producto, bodega: eq.bodega }); if (eq.upc && !porUpc[eq.upc]) porUpc[eq.upc] = eq; });
+            unidades = [];
+            guardar();
+            pintarLote();
+            pintarRecibidos();
+            msgLote.appendChild(U.aviso('ok', 'Listo: ' + res.cantidad + ' × ' + res.producto + ' registrados en ' + res.bodega + '.'));
+          }, function (e) {
+            U.pitido(true);
+            pintarLote();
+            msgLote.appendChild(U.aviso('error', e.message));
+          });
+        });
+      });
+
+      var lista = h('section', { class: 'card tabla' });
+      function pintarRecibidos() {
+        U.vaciar(lista).appendChild(h('h2', null, 'Recibidos en esta sesión · ' + recibidos.length));
+        lista.appendChild(tabla([
+          { t: 'Hora', v: function (x) { return x.hora; } },
+          { t: 'Equipo', v: function (x) { return x.producto; }, prin: true },
+          { t: 'IMEI', v: function (x) { return x.imei; }, cls: 'mono' },
+          { t: 'Bodega', v: function (x) { return x.bodega; } }
+        ], recibidos, { vacio: 'Aún no ha registrado equipos.' }));
+      }
+
+      var camposRef = [campo('Producto (modelo)', prod), campo('Capacidad', cap), campo('Color', color), campo('Procedencia', proc), campo('Batería % (todos)', bat), campo('Bodega de llegada', bod)];
+      if (ctx.admin) { camposRef.push(campo('Costo por equipo en pesos (solo usted lo ve)', costo)); camposRef.push(campo('Proveedor', prov)); }
+      camposRef.push(campo('Nota', nota));
+      root.appendChild(dl);
+      root.appendChild(h('section', { class: 'card pila' }, h('h2', null, '1. Referencia del lote (igual para todos)'), h('div', { class: 'campos' }, camposRef), msgRef));
+      root.appendChild(h('div', { class: 'fila' },
+        h('section', { class: 'card pila' }, h('h2', null, '2. Cada caja: foto de la etiqueta'),
+          h('div', { class: 'botones-foto' }, btnFoto, btnGaleria), progreso,
+          h('p', { class: 'nota' }, 'La foto se toma con la cámara del teléfono a su máxima resolución y se leen todos los códigos a la vez: EID, serial, IMEI 1, IMEI 2 y UPC. Con "Elegir varias fotos" puede tomar primero las fotos de las 20 cajas y leerlas todas juntas.'),
+          vistaFoto,
+          h('div', { class: 'campos campos-caja' }, CAMPOS_CAJA.map(function (c) { return campo(c[1], ins[c[0]]); })),
+          h('div', { class: 'con-boton', style: 'flex-wrap:wrap' }, btnAgregar, btnCambiar, btnLimpiar),
+          h('label', { class: 'check' }, auto, ' Agregar solo, sin preguntar, cuando la foto trae IMEI y serial'),
+          estadoCaja),
+        zonaLote));
+      root.appendChild(lista);
+      pintarLote();
+      pintarRecibidos();
+      // Prepara el lector mientras el usuario llena la referencia.
+      Scanner.cargarLectorFoto().catch(function () { /* se reintenta al tomar la foto */ });
     }, function (e) { fallo(ctx, e); });
   };
 

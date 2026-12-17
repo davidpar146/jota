@@ -24,7 +24,7 @@ test('setup es idempotente y siembra parametros y usuarios', () => {
   const env = crearEntorno();
   const inf1 = env.ctx.setup();
   assert.ok(inf1.some((l) => /equipos: creada/.test(l)));
-  assert.deepEqual(env.hoja('equipos').datos[0].slice(-2), ['nota', 'origen_migracion']);
+  assert.deepEqual(env.hoja('equipos').datos[0].slice(-3).join(), 'imei2,eid,upc');
   assert.deepEqual(env.hoja('notificaciones').datos[0].slice(-1), ['enviada']);
   assert.deepEqual(env.hoja('ventas').datos[0].slice(-3), ['numero', 'observacion', 'origen_migracion']);
   assert.equal(env.libro.getSheets().length, 25);
@@ -136,7 +136,7 @@ test('recibirEquipo: alta, IMEI repetido => CONFLICT, costo solo admin', () => {
   sembrarInventario(env);
   let r = env.api('recibirEquipo', { imei: '356 0000 0000 0001', producto_texto: 'iPhone 17', procedencia: 'nuevo', bodega_id: 'B02' }, env.asis);
   assert.deepEqual([r.ok, r.code], [false, 'CONFLICT']);
-  assert.equal(r.error, 'El IMEI 356000000000001 ya está en BODEGA IMAX.');
+  assert.equal(r.error, 'El IMEI 356000000000001 ya está registrado (BODEGA IMAX).');
 
   const base = { imei: '356000000000099', producto_texto: 'iPhone 16', capacidad: '128GB', color: 'Negro', procedencia: 'usado', bateria_pct: 88, bodega_id: 'B01' };
   assert.equal(env.api('recibirEquipo', Object.assign({}, base, { costo_cop: 100 }), env.asis).code, 'FORBIDDEN');
@@ -485,4 +485,51 @@ test('no hay funciones con el mismo nombre en dos lugares (en Apps Script la úl
     }
   });
   assert.deepEqual(repetidas, []);
+});
+
+test('recibirLote: misma referencia, varios equipos con IMEI 1/2, serial, EID y UPC; todo o nada', () => {
+  const env = crearEntorno().preparar();
+  sembrarInventario(env);
+  const cab = { producto_texto: 'iPhone 18 Pro Max', capacidad: '256GB', color: 'Glacier', procedencia: 'nuevo', bodega_id: 'B01' };
+  const u1 = { imei: '350538379588796', imei2: '350538379657377', serie: 'FYWND4V2MP', eid: '89049032021008881300298011576222', upc: '195951409092' };
+  const u2 = { imei: '350538379588804', imei2: '350538379657385', serie: 'FYWND4V2MQ', eid: '89049032021008881300298011576230', upc: '195951409092' };
+  const u3 = { imei: '350538379588812', serie: 'FYWND4V2MR' };
+
+  // repetido dentro del lote y con el inventario: no se guarda nada
+  let r = env.api('recibirLote', Object.assign({}, cab, { unidades: [u1, Object.assign({}, u2, { imei2: u1.imei2 })] }), env.asis);
+  assert.equal(r.code, 'VALIDATION');
+  assert.match(r.error, /^No se recibió nada\. Revise: Equipo 2 .*repetido en el lote \(equipo 1\)/);
+  r = env.api('recibirLote', Object.assign({}, cab, { unidades: [u1, { imei: '356000000000001' }] }), env.asis);
+  assert.equal(r.code, 'CONFLICT');
+  assert.match(r.error, /Equipo 2: El IMEI 356000000000001 ya está registrado \(BODEGA IMAX\)/);
+  r = env.api('recibirLote', Object.assign({}, cab, { unidades: [{ imei: '35', eid: '123' }] }), env.asis);
+  assert.equal(r.code, 'VALIDATION');
+  assert.match(r.error, /EID debe tener 32 dígitos/);
+  assert.equal(env.filas('equipos').length, 2, 'nada guardado');
+  assert.equal(env.api('recibirLote', Object.assign({}, cab, { costo_cop: 9, unidades: [u1] }), env.asis).code, 'FORBIDDEN');
+
+  const escAntes = env.hoja('equipos').escrituras;
+  r = env.api('recibirLote', Object.assign({}, cab, { bateria_pct: 100, unidades: [u1, u2, u3] }), env.asis);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.cantidad, 3);
+  assert.equal(r.data.equipos.map((e) => e.id).join(), 'EQ-000003,EQ-000004,EQ-000005');
+  assert.equal(r.data.equipos[0].imei2, u1.imei2);
+  assert.equal(r.data.equipos[0].serie, 'FYWND4V2MP');
+  assert.equal(r.data.equipos[0].eid, u1.eid);
+  assert.equal(r.data.equipos[0].upc, '195951409092');
+  assert.equal('costo_total' in r.data.equipos[0], false);
+  assert.equal(env.hoja('equipos').escrituras - escAntes, 1, 'los 3 equipos en una sola escritura');
+  assert.equal(env.filas('productos').length, 2, 'un solo producto para todo el lote');
+  assert.equal(env.filas('movimientos_inventario').filter((m) => m.tipo === 'ingreso').length, 3);
+  assert.equal(env.filas('bitacora').filter((b) => b.accion === 'recibirLote').length, 1);
+  assert.match(env.filas('notificaciones')[0].mensaje, /recibió un lote de 3 .*BODEGA IMAX/);
+
+  // se encuentra por IMEI 2 o por serial
+  assert.equal(env.api('buscarImei', { imei: u2.imei2 }, env.asis).data.imei, u2.imei);
+  assert.equal(env.api('buscarImei', { imei: 'fywnd4v2mr' }, env.asis).data.imei, u3.imei);
+  // y no se puede volver a recibir por ninguno de sus códigos
+  assert.equal(env.api('recibirEquipo', Object.assign({}, cab, { imei: '356000000000099', imei2: u1.imei }), env.admin).code, 'CONFLICT');
+  r = env.api('recibirLote', Object.assign({}, cab, { costo_cop: 5200000, unidades: [{ serie: 'C02XYZ12AB' }] }), env.admin);
+  assert.equal(r.data.equipos[0].imei, 'C02XYZ12AB', 'sin IMEI se usa el serial');
+  assert.equal(r.data.equipos[0].costo_total, 5200000);
 });

@@ -24,7 +24,7 @@ var ESQUEMA = {
   productos: ['id', 'categoria', 'modelo', 'capacidad', 'color', 'sku_texto', 'precio_base_A', 'precio_base_B', 'precio_base_C', 'precio_minimo'],
   pedidos: ['id', 'fecha', 'proveedor_id', 'total_usdt', 'tasa_pagada', 'flete_total_cop', 'otros_costos', 'estado', 'nota'],
   pedido_lineas: ['id', 'pedido_id', 'producto_id', 'cantidad', 'valor_unit_usdt', 'recibidos'],
-  equipos: ['id', 'imei', 'serie', 'producto_id', 'procedencia', 'bateria_pct', 'pedido_linea_id', 'proveedor_id', 'fecha_ingreso', 'bodega_id', 'estado', 'costo_usdt', 'costo_cop', 'flete_asignado', 'reparaciones_cop', 'costo_total', 'venta_linea_id', 'nota', 'origen_migracion'],
+  equipos: ['id', 'imei', 'serie', 'producto_id', 'procedencia', 'bateria_pct', 'pedido_linea_id', 'proveedor_id', 'fecha_ingreso', 'bodega_id', 'estado', 'costo_usdt', 'costo_cop', 'flete_asignado', 'reparaciones_cop', 'costo_total', 'venta_linea_id', 'nota', 'origen_migracion', 'imei2', 'eid', 'upc'],
   movimientos_inventario: ['id', 'fecha', 'equipo_id', 'tipo', 'bodega_origen', 'bodega_destino', 'usuario', 'nota'],
   reparaciones: ['id', 'equipo_id', 'fecha', 'descripcion', 'valor_cop', 'proveedor_id'],
   ventas: ['id', 'fecha', 'cliente_id', 'tipo', 'vence', 'total_cop', 'costo_total', 'utilidad', 'saldo', 'estado', 'usuario', 'numero', 'observacion', 'origen_migracion'],

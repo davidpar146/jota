@@ -26,6 +26,7 @@
     ] },
     { id: 'compras', label: 'Compras', color: '#6A4C93', ops: [
       { id: 'recepcion', label: 'Recepción', screen: 'recepcion' },
+      { id: 'lote', label: 'Recepción por lote', screen: 'lote' },
       { id: 'flete', label: 'Flete', admin: 1, fase: 3, que: ['Una sola factura de flete por pedido, repartida por tipo de equipo (iPhone 1 · MacBook 0,63 · iPad 0,49 · otros 0,34 · Watch 0,30).', 'El valor que le toca a cada IMEI se suma a su costo.'] },
       { id: 'pedidos', label: 'Pedidos USDT', admin: 1, fase: 3, que: ['Pedidos al proveedor en USDT con la tasa realmente pagada en la wallet.', 'Al recibir, cada IMEI queda ligado a su línea de pedido y a su costo.'] },
       { id: 'porpagar', label: 'Por pagar', admin: 1, fase: 3, que: ['Cuentas por pagar a proveedores, con saldo y vencimiento.'] }

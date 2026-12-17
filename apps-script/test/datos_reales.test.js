@@ -27,8 +27,8 @@ function entornoReal() {
 test('datos reales: setup no cambia nada y los totales cuadran', { skip: SIN_DATOS }, () => {
   const env = entornoReal();
   const informe = env.ctx.setup();
-  // la hoja real se cargó antes de la tasa automática: setup solo agrega la clave nueva
-  assert.equal(informe.filter((l) => !/orden distinto|no reconocidas/.test(l)).join(' | '), 'parametros: sembradas tasa_monto_referencia', 'encabezados completos: ' + informe.join(' | '));
+  // la hoja real se cargó antes de la tasa automática y de la recepción por lote: setup solo agrega lo nuevo
+  assert.equal(informe.filter((l) => !/orden distinto|no reconocidas/.test(l)).sort().join(' | '), 'equipos: se agregaron al final imei2, eid, upc | parametros: sembradas tasa_monto_referencia', 'encabezados completos: ' + informe.join(' | '));
   assert.equal(env.filas('parametros').length, 57, 'no siembra claves repetidas');
   assert.equal(env.ctx.setup().filter((l) => !/orden distinto|no reconocidas/.test(l)).length, 0, 'la segunda vez no cambia nada');
   env.fijarParametro('oauth_client_id', '123-clientetest.apps.googleusercontent.com');

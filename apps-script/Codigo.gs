@@ -22,6 +22,7 @@ function acciones_() {
   listarEquipos: { fn: accionListarEquipos_, roles: AMBOS },
   buscarImei: { fn: accionBuscarImei_, roles: AMBOS },
   recibirEquipo: { fn: accionRecibirEquipo_, roles: AMBOS },
+  recibirLote: { fn: accionRecibirLote_, roles: AMBOS },
   trasladarEquipo: { fn: accionTrasladarEquipo_, roles: AMBOS },
   trasladarEquipos: { fn: accionTrasladarEquipos_, roles: AMBOS },
   listarTerceros: { fn: accionListarTerceros_, roles: AMBOS },

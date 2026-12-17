@@ -113,7 +113,11 @@
   function bodega(id) { for (var i = 0; i < E.bodegas.length; i++) if (E.bodegas[i].id === id) return E.bodegas[i]; return null; }
   function equipoPorImei(imei) {
     var c = txt(imei).toUpperCase().replace(/[^0-9A-Z]/g, '');
-    for (var i = 0; i < E.equipos.length; i++) if (E.equipos[i].imei === c && E.equipos[i].estado !== 'anulado') return E.equipos[i];
+    if (!c) return null;
+    for (var i = 0; i < E.equipos.length; i++) {
+      var e = E.equipos[i];
+      if (e.estado !== 'anulado' && (e.imei === c || e.imei2 === c || e.serie === c || e.eid === c)) return e;
+    }
     return null;
   }
   function unidades(bodId) { return E.equipos.filter(function (e) { return e.bodega_id === bodId && VIVOS[e.estado]; }).length; }
@@ -122,7 +126,9 @@
     var v = { id: e.id, imei: e.imei, producto: e.producto, procedencia: e.procedencia, bateria_pct: e.bateria_pct, bodega_id: e.bodega_id, bodega: b ? b.nombre : '(sin bodega)', estado: e.estado, fecha_ingreso: e.fecha_ingreso, nota: e.nota || '' };
     var prod = txt(e.producto).toUpperCase(), cap = prod.match(/\b\d+\s?(GB|TB)\b/);
     v.capacidad = cap ? cap[0].replace(/\s/g, '') : '';
-    v.modelo = prod.replace(/\b\d+\s?(GB|TB)\b/, '').replace(/\s+/g, ' ').trim();
+    v.modelo = e.modelo || prod.replace(/\b\d+\s?(GB|TB)\b/, '').replace(/\s+/g, ' ').trim();
+    if (e.capacidad) v.capacidad = e.capacidad;
+    ['serie', 'imei2', 'eid', 'upc'].forEach(function (k) { if (e[k]) v[k] = e[k]; });
     v.categoria = /IPHONE/.test(prod) ? 'iPhone' : /IPAD/.test(prod) ? 'iPad' : /WATCH/.test(prod) ? 'Watch' : /MACBOOK|IMAC|MAC MINI/.test(prod) ? 'Mac' : /AIRPODS/.test(prod) ? 'AirPods' : 'Otro';
     var mc = txt(e.nota).match(/color\s+([^;]+)/i);
     v.color = e.color || (mc ? mc[1].trim() : '');
@@ -261,7 +267,7 @@
     var tieneCosto = d.costo_cop !== undefined && d.costo_cop !== null && d.costo_cop !== '';
     if (tieneCosto && ses.rol !== 'admin') return err('FORBIDDEN', 'Solo el administrador puede registrar costos.');
     var ya = equipoPorImei(imei);
-    if (ya) { var yb = bodega(ya.bodega_id); return err('CONFLICT', 'El IMEI ' + imei + ' ya está en ' + (yb ? yb.nombre : 'otra bodega') + '.'); }
+    if (ya) { var yb = bodega(ya.bodega_id); return err('CONFLICT', 'El IMEI ' + imei + ' ya está registrado (' + (yb ? yb.nombre : 'otra bodega') + ').'); }
     var bat = d.bateria_pct === '' || d.bateria_pct === undefined || d.bateria_pct === null ? null : Math.max(0, Math.min(100, Math.round(Number(d.bateria_pct))));
     var prod = [txt(d.producto_texto).trim(), txt(d.capacidad).trim(), txt(d.color).trim()].filter(Boolean).join(' ').toUpperCase();
     var e = { id: sig('EQ'), imei: imei, producto: prod, procedencia: proc, bateria_pct: bat, bodega_id: b.id, estado: b.tipo === 'consignacion' ? 'consignado' : 'disponible', fecha_ingreso: U.hoyISO(), costo_total: tieneCosto ? Math.round(Number(d.costo_cop)) : null, proveedor_id: txt(d.proveedor_id), nota: txt(d.nota) };
@@ -269,6 +275,53 @@
     E.movimientos.push({ id: sig('MI'), fecha: ahora(), equipo_id: e.id, tipo: 'ingreso', origen: '', destino: b.nombre, usuario: ses.email });
     registrar(ses, 'recibirEquipo', 'equipos', e.id, 'Recibió ' + prod + ' (IMEI ' + imei + ') en ' + b.nombre, null, e);
     return ok(vistaEquipo(e, ses.rol));
+  };
+
+  A.recibirLote = function (d, ses) {
+    d = d || {};
+    var lista = Array.isArray(d.unidades) ? d.unidades : [];
+    if (!lista.length) return err('VALIDATION', 'Agregue al menos un equipo al lote.');
+    if (lista.length > 100) return err('VALIDATION', 'Máximo 100 equipos por lote.');
+    if (!txt(d.producto_texto).trim()) return err('VALIDATION', 'Indique el producto (la referencia del lote).');
+    var proc = txt(d.procedencia).toLowerCase();
+    if (!{ nuevo: 1, usado: 1, semi: 1, retoma: 1 }[proc]) return err('VALIDATION', 'Elija la procedencia.');
+    var tieneCosto = d.costo_cop !== undefined && d.costo_cop !== null && d.costo_cop !== '' && Number(d.costo_cop) !== 0;
+    if (tieneCosto && ses.rol !== 'admin') return err('FORBIDDEN', 'Solo el administrador puede registrar el costo.');
+    var b = bodega(txt(d.bodega_id));
+    if (!b || !b.activa || b.tipo === 'consignacion') return err('VALIDATION', 'Elija una bodega propia de llegada.');
+    function lim(v) { return txt(v).toUpperCase().replace(/[^0-9A-Z]/g, ''); }
+    var problemas = [], choques = [], enLote = {}, us = [];
+    lista.forEach(function (x, i) {
+      var u = { imei: lim(x.imei), imei2: lim(x.imei2), serie: lim(x.serie), eid: lim(x.eid), upc: lim(x.upc) };
+      if (!u.imei) u.imei = u.serie;
+      var n = 'Equipo ' + (i + 1) + (u.imei ? ' (' + u.imei + ')' : '') + ': ';
+      if (!u.imei) problemas.push(n + 'Escriba o escanee el IMEI o el serial.');
+      else if (/^\d+$/.test(u.imei) && u.imei.length !== 15) problemas.push(n + 'Un IMEI tiene 15 dígitos.');
+      if (u.imei2 && !/^\d{15}$/.test(u.imei2)) problemas.push(n + 'El IMEI 2 debe tener 15 dígitos.');
+      if (u.eid && !/^\d{32}$/.test(u.eid)) problemas.push(n + 'El EID debe tener 32 dígitos.');
+      ['imei', 'imei2', 'serie', 'eid'].forEach(function (k) {
+        var v = u[k];
+        if (!v || (k === 'serie' && v === u.imei)) return;
+        if (enLote[v] && enLote[v] !== i + 1) problemas.push(n + v + ' está repetido en el lote (equipo ' + enLote[v] + ').');
+        else enLote[v] = i + 1;
+        var ya = equipoPorImei(v);
+        if (ya) { var yb = bodega(ya.bodega_id); choques.push('Equipo ' + (i + 1) + ': ' + v + ' ya está registrado (' + (yb ? yb.nombre : 'otra bodega') + ').'); }
+      });
+      us.push(u);
+    });
+    if (problemas.length) return err('VALIDATION', 'No se recibió nada. Revise: ' + problemas.join(' · '));
+    if (choques.length) return err('CONFLICT', 'No se recibió nada. ' + choques.join(' · '));
+    var bat = d.bateria_pct === '' || d.bateria_pct === undefined || d.bateria_pct === null ? null : Math.max(0, Math.min(100, Math.round(Number(d.bateria_pct))));
+    var modelo = txt(d.producto_texto).trim().toUpperCase(), capac = txt(d.capacidad).trim().toUpperCase(), col = txt(d.color).trim().toUpperCase();
+    var prod = [modelo, capac, col].filter(Boolean).join(' ');
+    var nuevos = us.map(function (u) {
+      var e = { id: sig('EQ'), imei: u.imei, imei2: u.imei2, serie: u.serie, eid: u.eid, upc: u.upc, producto: prod, modelo: modelo, capacidad: capac, color: col, procedencia: proc, bateria_pct: bat, bodega_id: b.id, estado: 'disponible', fecha_ingreso: U.hoyISO(), costo_total: tieneCosto ? Math.round(Number(d.costo_cop)) : null, proveedor_id: txt(d.proveedor_id), nota: txt(d.nota) };
+      E.equipos.push(e);
+      E.movimientos.push({ id: sig('MI'), fecha: ahora(), equipo_id: e.id, tipo: 'ingreso', origen: '', destino: b.nombre, usuario: ses.email });
+      return e;
+    });
+    registrar(ses, 'recibirLote', 'equipos', nuevos[0].id, 'Recibió un lote de ' + nuevos.length + ' ' + prod + ' en ' + b.nombre, null, null);
+    return ok({ cantidad: nuevos.length, producto: prod, bodega: b.nombre, equipos: nuevos.map(function (e) { return vistaEquipo(e, ses.rol); }) });
   };
 
   A.trasladarEquipo = function (d, ses) {
