@@ -340,3 +340,32 @@ td.sel input { width: 20px; height: 20px; }
 .campo-btn { grid-column: span 1; } .campo-btn .btn { white-space: normal; padding-left: 10px; padding-right: 10px; }
 .tm-acciones { padding: 4px 0 8px; } .pegar-varios[data-por-bodega] > summary { color: var(--acento); }
 .imeis-grupo > summary { cursor: pointer; font-family: inherit; } .imeis-grupo div { white-space: normal; word-break: break-all; font-size: 12px; margin-top: 4px; }
+
+/* Trasladar con el inventario a la vista */
+.tras-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px 4px; flex-wrap: wrap; }
+.tras-inv tr.marcada td { background: #EEF4FF; }
+.barra-tras-pie { position: sticky; bottom: 0; z-index: 6; display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; }
+.barra-tras { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; background: #fff; border: 1px solid var(--borde); border-radius: 12px; box-shadow: 0 -2px 12px rgba(16, 24, 40, .12); }
+.barra-tras.activa { border: 2px solid var(--tinta); }
+.barra-tras .barra-txt { flex: 1 1 240px; font-size: 14px; min-width: 0; }
+.barra-tras .barra-det { color: var(--suave); }
+.barra-acciones { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.barra-acciones select { min-height: 40px; }
+@media (max-width: 560px) {
+  .barra-acciones { width: 100%; }
+  .barra-acciones select { flex: 1 1 140px; }
+  .barra-tras .barra-det { display: none; }
+}
+@media (max-width: 720px) {
+  .tras-inv table.resp tr { display: grid; grid-template-columns: 34px 1fr auto; column-gap: 6px; padding: 8px 6px; align-items: center; }
+  .tras-inv table.resp td { display: block; padding: 0; text-align: left; width: auto; }
+  .tras-inv table.resp td::before { content: none; }
+  .tras-inv table.resp td.sel { grid-row: 1 / span 3; }
+  .tras-inv table.resp td.prin { grid-column: 2 / 4; font-size: 13px; }
+  .tras-inv table.resp td:nth-child(3) { grid-column: 2; font-size: 12px; color: var(--tinta-2); }
+  .tras-inv table.resp td:nth-child(4) { grid-column: 2; font-size: 12px; }
+  .tras-inv table.resp td:nth-child(5) { grid-column: 3; grid-row: 2; font-size: 11px; color: var(--suave); text-align: right; }
+  .tras-inv table.resp td:nth-child(6) { grid-column: 3; grid-row: 3; text-align: right; font-size: 12px; }
+  .tras-inv td.sel input { width: 22px; height: 22px; }
+}
+.tras-inv tr.marcada { background: #EEF4FF; } @media (max-width: 720px) { .tras-inv tr.marcada td { background: transparent; } .tras-inv tr.marcada { box-shadow: inset 3px 0 0 #2156D9; } }

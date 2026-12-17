@@ -1,7 +1,7 @@
 /* Service worker de JOTA: solo guarda los archivos estáticos de la app para poder instalarla.
  * Nunca guarda respuestas de la API (son POST a otro dominio) ni los datos de demostración.
  * Estrategia: primero la red (internet es obligatorio); la caché solo cubre un corte breve. */
-var CACHE = 'jota_static_v8';
+var CACHE = 'jota_static_v10';
 var ARCHIVOS = ['./', './index.html', './styles.css', './config.js', './util.js', './xlsx.js', './mock.js', './api.js', './scanner.js', './menu.js', './screens.js', './app.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
 
