@@ -261,3 +261,20 @@ dialog.dlg::backdrop { background: rgba(21,25,31,.45); }
   .radial .op { animation: brotar .16s ease-out; }
   @keyframes brotar { from { opacity: 0; transform: translate(-50%, -50%) scale(.85); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 }
+
+/* Resumen por categoría y selección múltiple */
+.chip-accion { border-style: dashed; font-weight: 600; }
+.campo-btn { display: flex; align-items: flex-end; }
+.campo-btn .btn { width: 100%; }
+.resumen-cat .colores-linea { margin: 0; font-size: 14px; line-height: 1.5; }
+.res-cat { border-top: 1px solid var(--linea, #E3E7ED); padding-top: 8px; }
+.res-cat > summary { cursor: pointer; font-size: 15px; padding: 4px 0; }
+.barra-sel { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: #fff; border: 2px solid var(--tinta); border-radius: 12px; }
+.barra-sel[hidden] { display: none; }
+.barra-sel .barra-txt { font-weight: 700; margin-right: auto; }
+tr.marcada td { background: #EEF4FF; }
+td.sel input { width: 20px; height: 20px; }
+.pegar-varios > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.pegar-varios textarea { width: 100%; font: inherit; font-family: ui-monospace, monospace; padding: 8px; border-radius: 8px; border: 1px solid #C9D0DA; box-sizing: border-box; }
+.lista-traslado .tit-exportar { margin: 0 0 6px; }
+.campo-btn .btn { font-size: 15px; font-weight: 600; min-height: 44px; }

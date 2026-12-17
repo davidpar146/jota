@@ -43,7 +43,8 @@
    "fecha_ingreso": "2026-12-10",
    "costo_total": 3620000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "NEGRO"
   },
   {
    "id": "EQ-000002",
@@ -56,7 +57,8 @@
    "fecha_ingreso": "2026-11-20",
    "costo_total": 4950000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "MORADO"
   },
   {
    "id": "EQ-000003",
@@ -69,7 +71,8 @@
    "fecha_ingreso": "2026-12-09",
    "costo_total": 4345000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "NATURAL"
   },
   {
    "id": "EQ-000004",
@@ -82,7 +85,8 @@
    "fecha_ingreso": "2026-10-27",
    "costo_total": 2620000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "AZUL"
   },
   {
    "id": "EQ-000005",
@@ -95,7 +99,8 @@
    "fecha_ingreso": "2026-10-20",
    "costo_total": 2145000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "SILVER"
   },
   {
    "id": "EQ-000006",
@@ -108,7 +113,8 @@
    "fecha_ingreso": "2026-11-03",
    "costo_total": 2145000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "BLANCO"
   },
   {
    "id": "EQ-000007",
@@ -121,7 +127,8 @@
    "fecha_ingreso": "2026-12-12",
    "costo_total": 2645000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "DORADO"
   },
   {
    "id": "EQ-000008",
@@ -134,7 +141,8 @@
    "fecha_ingreso": "2026-11-14",
    "costo_total": 1500000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "NEGRO"
   },
   {
    "id": "EQ-000009",
@@ -147,7 +155,8 @@
    "fecha_ingreso": "2026-10-20",
    "costo_total": 4300000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "MORADO"
   },
   {
    "id": "EQ-000010",
@@ -160,7 +169,8 @@
    "fecha_ingreso": "2026-11-03",
    "costo_total": 4100000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "NATURAL"
   },
   {
    "id": "EQ-000011",
@@ -173,7 +183,8 @@
    "fecha_ingreso": "2026-11-25",
    "costo_total": 4950000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "AZUL"
   },
   {
    "id": "EQ-000012",
@@ -186,7 +197,8 @@
    "fecha_ingreso": "2026-12-12",
    "costo_total": 1500000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "SILVER"
   },
   {
    "id": "EQ-000013",
@@ -199,7 +211,8 @@
    "fecha_ingreso": "2026-12-09",
    "costo_total": 4970000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "BLANCO"
   },
   {
    "id": "EQ-000014",
@@ -212,7 +225,8 @@
    "fecha_ingreso": "2026-12-08",
    "costo_total": 2620000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "DORADO"
   },
   {
    "id": "EQ-000015",
@@ -225,7 +239,8 @@
    "fecha_ingreso": "2026-12-02",
    "costo_total": 2120000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "NEGRO"
   },
   {
    "id": "EQ-000016",
@@ -238,7 +253,8 @@
    "fecha_ingreso": "2026-11-11",
    "costo_total": 4345000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "MORADO"
   },
   {
    "id": "EQ-000017",
@@ -251,7 +267,8 @@
    "fecha_ingreso": "2026-10-26",
    "costo_total": 3620000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "NATURAL"
   },
   {
    "id": "EQ-000018",
@@ -264,7 +281,8 @@
    "fecha_ingreso": "2026-11-24",
    "costo_total": 3620000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "AZUL"
   },
   {
    "id": "EQ-000019",
@@ -277,7 +295,8 @@
    "fecha_ingreso": "2026-12-10",
    "costo_total": 2645000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "SILVER"
   },
   {
    "id": "EQ-000020",
@@ -290,7 +309,8 @@
    "fecha_ingreso": "2026-10-24",
    "costo_total": 2145000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "BLANCO"
   },
   {
    "id": "EQ-000021",
@@ -303,7 +323,8 @@
    "fecha_ingreso": "2026-12-14",
    "costo_total": 3600000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "DORADO"
   },
   {
    "id": "EQ-000022",
@@ -316,7 +337,8 @@
    "fecha_ingreso": "2026-10-24",
    "costo_total": 3620000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "NEGRO"
   },
   {
    "id": "EQ-000023",
@@ -329,7 +351,8 @@
    "fecha_ingreso": "2026-12-04",
    "costo_total": 4100000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "MORADO"
   },
   {
    "id": "EQ-000024",
@@ -342,7 +365,8 @@
    "fecha_ingreso": "2026-11-30",
    "costo_total": 2120000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "NATURAL"
   },
   {
    "id": "EQ-000025",
@@ -355,7 +379,8 @@
    "fecha_ingreso": "2026-12-03",
    "costo_total": 4995000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "AZUL"
   },
   {
    "id": "EQ-000026",
@@ -368,7 +393,8 @@
    "fecha_ingreso": "2026-11-19",
    "costo_total": 3620000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "SILVER"
   },
   {
    "id": "EQ-000027",
@@ -381,7 +407,8 @@
    "fecha_ingreso": "2026-11-29",
    "costo_total": 3620000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "BLANCO"
   },
   {
    "id": "EQ-000028",
@@ -394,7 +421,8 @@
    "fecha_ingreso": "2026-12-03",
    "costo_total": 3620000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "DORADO"
   },
   {
    "id": "EQ-000029",
@@ -407,7 +435,8 @@
    "fecha_ingreso": "2026-11-27",
    "costo_total": 3600000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "NEGRO"
   },
   {
    "id": "EQ-000030",
@@ -420,7 +449,8 @@
    "fecha_ingreso": "2026-11-20",
    "costo_total": 3645000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "MORADO"
   },
   {
    "id": "EQ-000031",
@@ -433,7 +463,8 @@
    "fecha_ingreso": "2026-10-25",
    "costo_total": 2620000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "NATURAL"
   },
   {
    "id": "EQ-000032",
@@ -446,7 +477,8 @@
    "fecha_ingreso": "2026-12-07",
    "costo_total": 4950000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "AZUL"
   },
   {
    "id": "EQ-000033",
@@ -459,7 +491,8 @@
    "fecha_ingreso": "2026-11-17",
    "costo_total": 2645000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "SILVER"
   },
   {
    "id": "EQ-000034",
@@ -472,7 +505,8 @@
    "fecha_ingreso": "2026-12-13",
    "costo_total": 4970000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "BLANCO"
   },
   {
    "id": "EQ-000035",
@@ -485,7 +519,8 @@
    "fecha_ingreso": "2026-12-12",
    "costo_total": 4300000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "DORADO"
   },
   {
    "id": "EQ-000036",
@@ -498,7 +533,8 @@
    "fecha_ingreso": "2026-12-08",
    "costo_total": 4995000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "NEGRO"
   },
   {
    "id": "EQ-000037",
@@ -511,7 +547,8 @@
    "fecha_ingreso": "2026-12-01",
    "costo_total": 4300000,
    "proveedor_id": "TE-000006",
-   "nota": ""
+   "nota": "",
+   "color": "MORADO"
   }
  ],
  "terceros": [

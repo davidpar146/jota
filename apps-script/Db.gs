@@ -128,6 +128,36 @@ function siguienteId_(prefijo) {
   return prefijo + '-' + s;
 }
 
+/** n ids seguidos con prefijo, actualizando el contador una sola vez. Dentro de conLock_(). */
+function siguientesIds_(prefijo, n) {
+  if (n <= 0) return [];
+  var primero = siguienteId_(prefijo);                     // deja el contador en el primero
+  var base = Number(primero.split('-')[1]);
+  if (n > 1) {
+    var fila = buscar_('parametros', 'clave', 'contador_' + prefijo);
+    actualizar_('parametros', fila, { valor: base + n - 1 });
+  }
+  var out = [];
+  for (var i = 0; i < n; i++) { var s = String(base + i); while (s.length < 6) s = '0' + s; out.push(prefijo + '-' + s); }
+  return out;
+}
+
+/** Agrega varias filas con una sola escritura. Devuelve los objetos guardados. */
+function insertarVarios_(nombre, objs) {
+  if (!objs.length) return [];
+  var t = tabla_(nombre);
+  var filas = objs.map(function (obj) { return t.enc.map(function (h) { return h ? aCelda_(obj[h]) : ''; }); });
+  var inicio = t.hoja.getLastRow() + 1;
+  t.hoja.getRange(inicio, 1, filas.length, t.enc.length).setValues(filas);
+  return objs.map(function (obj, i) {
+    var g = {};
+    t.enc.forEach(function (h) { if (h) g[h] = aCelda_(obj[h]); });
+    g._fila = inicio + i;
+    t.filas.push(g);
+    return g;
+  });
+}
+
 /** Ejecuta fn con el bloqueo del script; relee la hoja al entrar. */
 function conLock_(fn) {
   var lock = LockService.getScriptLock();

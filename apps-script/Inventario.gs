@@ -11,6 +11,11 @@ function colorDe_(eq, p) {
   return m ? m[1].trim() : '';
 }
 
+function categoriaProducto_(p) {
+  var c = p ? String(p.categoria || '').trim() : '';
+  return c || 'Sin categoría';
+}
+
 function nombreProducto_(p) {
   if (!p) return '';
   // Nombre visible = modelo + capacidad + color. sku_texto queda solo de respaldo (no se muestra si hay modelo).
@@ -41,6 +46,9 @@ function formatoEquipo_(eq, productos, bodegas, rol) {
     estado: estadoEquipo_(eq.estado),
     fecha_ingreso: soloFecha_(eq.fecha_ingreso) || String(eq.fecha_ingreso || ''),
     color: colorDe_(eq, productos[String(eq.producto_id)]),
+    categoria: categoriaProducto_(productos[String(eq.producto_id)]),
+    modelo: productos[String(eq.producto_id)] ? String(productos[String(eq.producto_id)].modelo || '') : '',
+    capacidad: productos[String(eq.producto_id)] ? String(productos[String(eq.producto_id)].capacidad || '') : '',
     nota: eq.nota
   };
   if (rol === 'admin') o.costo_total = pesos_(eq.costo_total);
@@ -294,5 +302,58 @@ function accionTrasladarEquipo_(data, usuario) {
     avisarSiAsistente_(usuario, 'traslado', 'trasladó ' + (nombreProducto_(p) || 'equipo') + ' IMEI ' + imei + ' de ' +
       (bo ? bo.nombre : origen) + ' a ' + bd.nombre, 'equipos', eq.id);
     return formatoEquipo_(eq, mapa_('productos'), mapa_('bodegas'), usuario.rol);
+  });
+}
+
+var TRASLADO_MAX = 300;
+
+/**
+ * trasladarEquipos {imeis:[...], bodega_destino, nota?}: todos o ninguno.
+ * Si algún IMEI no se puede mover, responde VALIDATION con la lista de problemas y no cambia nada.
+ */
+function accionTrasladarEquipos_(data, usuario) {
+  data = data || {};
+  var lista = Array.isArray(data.imeis) ? data.imeis : [];
+  var destino = String(data.bodega_destino || '').trim();
+  var vistos = {}, imeis = [];
+  lista.forEach(function (x) { var i = normImei_(x); if (i && !vistos[i]) { vistos[i] = 1; imeis.push(i); } });
+  if (!imeis.length) throw err_('VALIDATION', 'No hay equipos para trasladar.');
+  if (imeis.length > TRASLADO_MAX) throw err_('VALIDATION', 'Máximo ' + TRASLADO_MAX + ' equipos por traslado.');
+  if (!destino) throw err_('VALIDATION', 'Indique la bodega de destino.');
+  return conLock_(function () {
+    var bd = buscar_('bodegas', 'id', destino);
+    if (!bd || !(vacio_(bd.activa) || bool_(bd.activa))) throw err_('VALIDATION', 'La bodega ' + destino + ' no existe o está eliminada.');
+    if (tipoBodega_(bd.tipo) === 'consignacion') throw err_('VALIDATION', 'Para dejar equipos en consignación use "Entregar en consignación" (fase 2).');
+    var problemas = [], equipos = [];
+    imeis.forEach(function (imei) {
+      var eq = equipoPorImei_(imei);
+      if (!eq) { problemas.push(imei + ': no existe'); return; }
+      var est = estadoEquipo_(eq.estado);
+      if (est !== 'disponible' && est !== 'reparacion') { problemas.push(imei + ': está "' + est + '"'); return; }
+      if (String(eq.bodega_id) === destino) { problemas.push(imei + ': ya está en ' + bd.nombre); return; }
+      equipos.push(eq);
+    });
+    if (problemas.length) throw err_('VALIDATION', 'No se trasladó nada. Revise: ' + problemas.join(' · '));
+
+    var bodegas = mapa_('bodegas'), productos = mapa_('productos');
+    var ahora = ahoraISO_(), nota = String(data.nota || '').trim();
+    var ids = siguientesIds_('MI', equipos.length);
+    var antes = [], movs = [], porOrigen = {};
+    equipos.forEach(function (eq, i) {
+      antes.push({ id: eq.id, imei: String(eq.imei), bodega_id: eq.bodega_id });
+      var nb = bodegas[String(eq.bodega_id)] ? bodegas[String(eq.bodega_id)].nombre : String(eq.bodega_id);
+      porOrigen[nb] = (porOrigen[nb] || 0) + 1;
+      movs.push({ id: ids[i], fecha: ahora, equipo_id: eq.id, tipo: 'traslado', bodega_origen: eq.bodega_id, bodega_destino: destino, usuario: usuario.email, nota: nota || ('traslado masivo de ' + equipos.length) });
+      actualizar_('equipos', eq, { bodega_id: destino });
+    });
+    insertarVarios_('movimientos_inventario', movs);
+    registrarBitacora_(usuario.email, 'trasladarEquipos', 'equipos', equipos.map(function (e) { return e.id; }).join(','),
+      { equipos: antes }, { bodega_id: destino, cantidad: equipos.length, movimientos: ids[0] + (ids.length > 1 ? ' a ' + ids[ids.length - 1] : '') });
+    var desde = Object.keys(porOrigen).map(function (k) { return porOrigen[k] + ' de ' + k; }).join(', ');
+    avisarSiAsistente_(usuario, 'traslado', 'trasladó ' + equipos.length + ' equipos a ' + bd.nombre + ' (' + desde + ')', 'equipos', equipos[0].id);
+    return {
+      cantidad: equipos.length, destino: bd.nombre,
+      equipos: equipos.map(function (eq) { return formatoEquipo_(eq, productos, bodegas, usuario.rol); })
+    };
   });
 }

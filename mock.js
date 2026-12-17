@@ -52,7 +52,7 @@
         if (estado === 'en_reparacion' || estado === 'reparación') estado = 'reparacion';
         if (estado === 'consignacion' || estado === 'en_consignacion') estado = 'consignado';
         return {
-          id: txt(e.id), imei: txt(e.imei).toUpperCase(), producto: txt(e.producto || e.producto_texto),
+          id: txt(e.id), imei: txt(e.imei).toUpperCase(), producto: txt(e.producto || e.producto_texto), color: txt(e.color),
           procedencia: txt(e.procedencia).toLowerCase(), bateria_pct: e.bateria_pct === undefined ? null : e.bateria_pct,
           bodega_id: txt(e.bodega_id), estado: estado, fecha_ingreso: txt(e.fecha_ingreso),
           costo_total: e.costo_total !== undefined && e.costo_total !== null && e.costo_total !== '' ? Number(e.costo_total) : (e.costo_cop ? Number(e.costo_cop) : null),
@@ -119,7 +119,13 @@
   function unidades(bodId) { return E.equipos.filter(function (e) { return e.bodega_id === bodId && VIVOS[e.estado]; }).length; }
   function vistaEquipo(e, rol) {
     var b = bodega(e.bodega_id);
-    var v = { id: e.id, imei: e.imei, producto: e.producto, procedencia: e.procedencia, bateria_pct: e.bateria_pct, bodega_id: e.bodega_id, bodega: b ? b.nombre : '(sin bodega)', estado: e.estado, fecha_ingreso: e.fecha_ingreso };
+    var v = { id: e.id, imei: e.imei, producto: e.producto, procedencia: e.procedencia, bateria_pct: e.bateria_pct, bodega_id: e.bodega_id, bodega: b ? b.nombre : '(sin bodega)', estado: e.estado, fecha_ingreso: e.fecha_ingreso, nota: e.nota || '' };
+    var prod = txt(e.producto).toUpperCase(), cap = prod.match(/\b\d+\s?(GB|TB)\b/);
+    v.capacidad = cap ? cap[0].replace(/\s/g, '') : '';
+    v.modelo = prod.replace(/\b\d+\s?(GB|TB)\b/, '').replace(/\s+/g, ' ').trim();
+    v.categoria = /IPHONE/.test(prod) ? 'iPhone' : /IPAD/.test(prod) ? 'iPad' : /WATCH/.test(prod) ? 'Watch' : /MACBOOK|IMAC|MAC MINI/.test(prod) ? 'Mac' : /AIRPODS/.test(prod) ? 'AirPods' : 'Otro';
+    var mc = txt(e.nota).match(/color\s+([^;]+)/i);
+    v.color = e.color || (mc ? mc[1].trim() : '');
     if (rol === 'admin') v.costo_total = e.costo_total;
     return v;
   }
@@ -281,6 +287,33 @@
     E.movimientos.push({ id: sig('MI'), fecha: ahora(), equipo_id: e.id, tipo: tipo, origen: orig ? orig.nombre : '', destino: dest.nombre, usuario: ses.email });
     registrar(ses, 'trasladarEquipo', 'equipos', e.id, 'Trasladó ' + e.producto + ' (IMEI ' + e.imei + ') de ' + (orig ? orig.nombre : '—') + ' a ' + dest.nombre, antes, e);
     return ok(vistaEquipo(e, ses.rol));
+  };
+
+  A.trasladarEquipos = function (d, ses) {
+    d = d || {};
+    var vistos = {}, imeis = [];
+    (Array.isArray(d.imeis) ? d.imeis : []).forEach(function (x) { var i = txt(x).toUpperCase().replace(/[^0-9A-Z]/g, ''); if (i && !vistos[i]) { vistos[i] = 1; imeis.push(i); } });
+    if (!imeis.length) return err('VALIDATION', 'No hay equipos para trasladar.');
+    if (imeis.length > 300) return err('VALIDATION', 'Máximo 300 equipos por traslado.');
+    var dest = bodega(txt(d.bodega_destino));
+    if (!dest || !dest.activa) return err('VALIDATION', 'Elija una bodega de destino válida.');
+    if (dest.tipo === 'consignacion') return err('VALIDATION', 'Para dejar equipos en consignación use "Entregar en consignación" (fase 2).');
+    var problemas = [], eqs = [];
+    imeis.forEach(function (i) {
+      var e = equipoPorImei(i);
+      if (!e) problemas.push(i + ': no existe');
+      else if (e.estado !== 'disponible' && e.estado !== 'reparacion') problemas.push(i + ': está "' + e.estado + '"');
+      else if (e.bodega_id === dest.id) problemas.push(i + ': ya está en ' + dest.nombre);
+      else eqs.push(e);
+    });
+    if (problemas.length) return err('VALIDATION', 'No se trasladó nada. Revise: ' + problemas.join(' · '));
+    eqs.forEach(function (e) {
+      var orig = bodega(e.bodega_id);
+      e.bodega_id = dest.id;
+      E.movimientos.push({ id: sig('MI'), fecha: ahora(), equipo_id: e.id, tipo: 'traslado', origen: orig ? orig.nombre : '', destino: dest.nombre, usuario: ses.email });
+    });
+    registrar(ses, 'trasladarEquipos', 'equipos', eqs.map(function (e) { return e.id; }).join(','), 'Trasladó ' + eqs.length + ' equipos a ' + dest.nombre, null, null);
+    return ok({ cantidad: eqs.length, destino: dest.nombre, equipos: eqs.map(function (e) { return vistaEquipo(e, ses.rol); }) });
   };
 
   A.listarTerceros = function (d) {

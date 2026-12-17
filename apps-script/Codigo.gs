@@ -23,6 +23,7 @@ function acciones_() {
   buscarImei: { fn: accionBuscarImei_, roles: AMBOS },
   recibirEquipo: { fn: accionRecibirEquipo_, roles: AMBOS },
   trasladarEquipo: { fn: accionTrasladarEquipo_, roles: AMBOS },
+  trasladarEquipos: { fn: accionTrasladarEquipos_, roles: AMBOS },
   listarTerceros: { fn: accionListarTerceros_, roles: AMBOS },
   getCartera: { fn: accionGetCartera_, roles: AMBOS },
   getConsignaciones: { fn: accionGetConsignaciones_, roles: AMBOS },

@@ -425,3 +425,64 @@ test('tasa manual: solo admin, vale hasta las 23:59 y luego vuelve la automátic
   assert.deepEqual([q.data.manual, q.data.valor], [false, 3452]);
   assert.equal(env.api('quitarTasaManual', {}, env.admin).code, 'VALIDATION');
 });
+
+test('trasladarEquipos: masivo todo o nada, un aviso, ids seguidos y una sola escritura de movimientos', () => {
+  const env = crearEntorno().preparar();
+  sembrarInventario(env);
+  env.sembrar('equipos', [
+    { id: 'EQ-000003', imei: '356000000000003', producto_id: 'PR-000001', procedencia: 'usado', fecha_ingreso: '2026-12-02', bodega_id: 'B01', estado: 'reparacion', costo_total: 3000000 },
+    { id: 'EQ-000004', imei: '356000000000004', producto_id: 'PR-000001', procedencia: 'usado', fecha_ingreso: '2026-12-02', bodega_id: 'B01', estado: 'vendido', costo_total: 3000000 }
+  ]);
+  // con un problema no mueve nada
+  const mal = env.api('trasladarEquipos', { imeis: ['356000000000001', '356000000000004', '999'], bodega_destino: 'B02' }, env.asis);
+  assert.equal(mal.code, 'VALIDATION');
+  assert.match(mal.error, /356000000000004: está "vendido".*999: no existe/);
+  assert.equal(env.filas('equipos').find((e) => e.id === 'EQ-000001').bodega_id, 'B01');
+  assert.equal(env.filas('movimientos_inventario').length, 0);
+  assert.equal(env.api('trasladarEquipos', { imeis: ['356000000000002'], bodega_destino: 'B02' }, env.admin).code, 'VALIDATION', 'ya está en destino');
+  assert.equal(env.api('trasladarEquipos', { imeis: [], bodega_destino: 'B02' }, env.admin).code, 'VALIDATION');
+
+  const escAntes = env.hoja('movimientos_inventario').escrituras;
+  const r = env.api('trasladarEquipos', { imeis: ['356000000000001', ' 356000000000003 ', '356000000000001'], bodega_destino: 'B02' }, env.asis);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.data.cantidad, 2, 'quita repetidos');
+  assert.equal(r.data.destino, 'BODEGA UNICENTRO');
+  assert.equal('costo_total' in r.data.equipos[0], false, 'asistente sin costo');
+  assert.equal(r.data.equipos[0].categoria, 'iPhone');
+  assert.equal(env.hoja('movimientos_inventario').escrituras - escAntes, 1, 'una sola escritura');
+  const movs = env.filas('movimientos_inventario');
+  assert.deepEqual(movs.map((m) => m.id), ['MI-000001', 'MI-000002']);
+  assert.ok(movs.every((m) => m.bodega_origen === 'B01' && m.bodega_destino === 'B02' && m.tipo === 'traslado'));
+  assert.equal(env.filas('parametros').find((p) => p.clave === 'contador_MI').valor, 2);
+  assert.ok(env.filas('equipos').filter((e) => ['EQ-000001', 'EQ-000003'].includes(e.id)).every((e) => e.bodega_id === 'B02'));
+  const bit = env.filas('bitacora').filter((b) => b.accion === 'trasladarEquipos');
+  assert.equal(bit.length, 1);
+  const avisos = env.filas('notificaciones').filter((n) => n.para === 'imaxxcell880@gmail.com');
+  assert.equal(avisos.length, 1);
+  assert.match(avisos[0].mensaje, /trasladó 2 equipos a BODEGA UNICENTRO \(2 de BODEGA IMAX\)/);
+  // el siguiente id individual sigue después
+  assert.equal(env.api('trasladarEquipo', { imei: '356000000000002', bodega_destino: 'B01' }, env.admin).ok, true);
+  assert.equal(env.filas('movimientos_inventario').slice(-1)[0].id, 'MI-000003');
+  // el historial del equipo muestra el traslado
+  const ficha = env.api('buscarImei', { imei: '356000000000003' }, env.admin).data;
+  assert.ok((ficha.movimientos || []).some((m) => m.tipo === 'traslado'));
+});
+
+test('listarEquipos trae categoría, modelo y capacidad para los resúmenes', () => {
+  const env = crearEntorno().preparar();
+  sembrarInventario(env);
+  const l = env.api('listarEquipos', {}, env.asis).data;
+  assert.deepEqual([l[0].categoria, l[0].modelo, l[0].capacidad, l[0].color], ['iPhone', 'IPHONE 17 PRO MAX', '256GB', 'NARANJA']);
+});
+
+test('no hay funciones con el mismo nombre en dos lugares (en Apps Script la última pisa a la otra)', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const dir = path.join(__dirname, '..');
+  const vistos = {}, repetidas = [];
+  fs.readdirSync(dir).filter((f) => f.endsWith('.gs')).forEach((f) => {
+    for (const m of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/^function\s+([A-Za-z0-9_$]+)\s*\(/gm)) {
+      if (vistos[m[1]]) repetidas.push(m[1] + ' (' + vistos[m[1]] + ' y ' + f + ')'); else vistos[m[1]] = f;
+    }
+  });
+  assert.deepEqual(repetidas, []);
+});

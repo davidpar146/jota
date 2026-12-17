@@ -61,10 +61,11 @@ Prefijos de id: `EQ-` equipos, `BO-` bodegas, `TE-` terceros, `VE-` ventas, `AB-
 | `listarBodegas` | ambos | — | `[{id,nombre,tipo,tercero_id,activa,unidades}]` |
 | `crearBodega` | admin | `{nombre, tipo, tercero_id?}` | bodega |
 | `eliminarBodega` | admin | `{id}` | `{ok}`. Error `CONFLICT` si tiene equipos. Se marca `activa=FALSE`, no se borra. |
-| `listarEquipos` | ambos | `{bodega_id?, estado?, texto?}` | `[{id,imei,producto,procedencia,bateria_pct,bodega_id,bodega,estado,fecha_ingreso, costo_total*}]`. *`costo_total` solo para el admin. |
+| `listarEquipos` | ambos | `{bodega_id?, estado?, texto?}` | `[{id,imei,producto,categoria,modelo,capacidad,color,procedencia,bateria_pct,bodega_id,bodega,estado,fecha_ingreso, costo_total*}]`. *`costo_total` solo para el admin. `categoria` es la del catálogo (`Sin categoría` si está vacía); `color` sale del producto o de "color X" en la nota. |
 | `buscarImei` | ambos | `{imei}` | equipo (mismo filtro) más sus `movimientos:[{fecha,tipo,origen,destino,usuario}]`, o `null` |
 | `recibirEquipo` | ambos | `{imei, producto_texto, capacidad?, color?, procedencia, bateria_pct?, bodega_id, costo_cop?*, proveedor_id?, nota?}`. *Solo el admin puede enviar costo. | equipo. Error `CONFLICT` si el IMEI existe ("El IMEI X ya está en BODEGA Y"). |
 | `trasladarEquipo` | ambos | `{imei, bodega_destino}` | equipo actualizado |
+| `trasladarEquipos` | ambos | `{imeis:[...], bodega_destino, nota?}` (máx. 300, sin repetidos) | `{cantidad, destino, equipos:[...]}`. Todo o nada: si algún IMEI no existe, está vendido/anulado o ya está en el destino, responde `VALIDATION` "No se trasladó nada. Revise: …" y no cambia nada. Solo bodegas propias (la consignación va de a uno con `trasladarEquipo`). Una fila de bitácora y un aviso al administrador si lo hace el asistente. |
 | `listarTerceros` | ambos | `{tipo?}` | `[{id,nombre,tipo,nivel_precio,ciudad}]` |
 | `getCartera` | ambos | — | `[{tercero_id,nombre,nivel,saldo,dias,semaforo,facturas:[{id,numero,fecha,dias,total_cop,abonado,saldo,semaforo,observacion}]}]` |
 | `getConsignaciones` | ambos | — | `[{id,imei,producto,tercero,fecha_entrega,dias,precio_pactado,abonado,saldo,semaforo}]` |
