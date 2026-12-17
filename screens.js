@@ -716,7 +716,14 @@
             U.pitido(false);
             var origen = {};
             envio.forEach(function (e) { origen[e.imei] = e.bodega; });
-            (r.equipos || []).forEach(function (eq) { hechosTraslado.unshift({ fecha: U.ahoraISO(), imei: eq.imei, producto: eq.producto, origen: origen[eq.imei] || '', destino: eq.bodega }); });
+            // Un renglón por modelo y origen (en un traslado masivo no se listan 20 renglones iguales).
+            var grupos = {}, orden = [];
+            (r.equipos || []).forEach(function (eq) {
+              var k = eq.producto + '|' + (origen[eq.imei] || '');
+              if (!grupos[k]) { grupos[k] = { fecha: U.ahoraISO(), producto: eq.producto, origen: origen[eq.imei] || '', destino: eq.bodega, imeis: [] }; orden.push(k); }
+              grupos[k].imeis.push(eq.imei);
+            });
+            orden.reverse().forEach(function (k) { hechosTraslado.unshift(grupos[k]); });
             U.vaciar(msg).appendChild(U.aviso('ok', r.cantidad === 1 ? 'Listo: ' + envio[0].producto + ' (' + envio[0].imei + ') pasó de ' + envio[0].bodega + ' a ' + r.destino + '.' : 'Listo: ' + r.cantidad + ' equipos pasaron a ' + r.destino + '.'));
             lista = []; ci.input.value = ''; area.value = ''; ci.input.focus();
             if (todos) { todos = null; if (porBodega.open) cargarTodos(); }
@@ -733,8 +740,8 @@
         U.vaciar(hechos).appendChild(h('h2', null, 'Traslados de esta sesión'));
         hechos.appendChild(tabla([
           { t: 'Hora', v: function (x) { return x.fecha.slice(11); } },
-          { t: 'Equipo', v: function (x) { return x.producto; }, prin: true },
-          { t: 'IMEI', v: function (x) { return x.imei; }, cls: 'mono' },
+          { t: 'Equipo', v: function (x) { var n = (x.imeis || [1]).length; return (n > 1 ? n + ' × ' : '') + x.producto; }, prin: true },
+          { t: 'IMEI', v: function (x) { var l = x.imeis || [x.imei]; return l.length === 1 ? l[0] : h('details', { class: 'imeis-grupo' }, h('summary', null, l.length + ' equipos'), h('div', { class: 'mono' }, l.join(', '))); }, cls: 'mono' },
           { t: 'Desde', v: function (x) { return x.origen; } },
           { t: 'Hacia', v: function (x) { return x.destino; } }
         ], hechosTraslado, { vacio: 'Aún no ha trasladado equipos.' }));

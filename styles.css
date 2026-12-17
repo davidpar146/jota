@@ -339,3 +339,4 @@ td.sel input { width: 20px; height: 20px; }
 }
 .campo-btn { grid-column: span 1; } .campo-btn .btn { white-space: normal; padding-left: 10px; padding-right: 10px; }
 .tm-acciones { padding: 4px 0 8px; } .pegar-varios[data-por-bodega] > summary { color: var(--acento); }
+.imeis-grupo > summary { cursor: pointer; font-family: inherit; } .imeis-grupo div { white-space: normal; word-break: break-all; font-size: 12px; margin-top: 4px; }
