@@ -281,7 +281,125 @@
     });
     return { nombre: 'Resumen', encabezados: enc, filas: filas };
   }
-  function tarjetaResumen(lista, admin, tituloTxt) {
+  // Tarjetas por modelo y capacidad, agrupadas por familia (iPhone 13, iPhone 14, iPad…).
+  var COLOR_HEX = { NEGRO: '#1F2430', BLANCO: '#FFFFFF', AZUL: '#2F5BD6', 'AZUL OSCURO': '#1E3A8A', 'AZUL CIELO': '#8EC5F0', ROSADO: '#F4A6C8', ROSA: '#F4A6C8',
+    VERDE: '#4F7D5C', 'VERDE SALVIA': '#9CB59A', DORADO: '#D9B36C', MORADO: '#7A5BB5', LAVANDA: '#B9A6E0', LILA: '#C8A2C8', SILVER: '#D7D9DC', GRIS: '#8A8F98',
+    'GRIS ESPACIAL': '#5C6068', ROJO: '#D33A3A', GLACER: '#CFE3EE', BORGONA: '#7B2236', NATURAL: '#C9BFAE', AMARILLO: '#F2CF4A', NARANJA: '#F08A24',
+    'TITANIO NATURAL': '#C9BFAE', 'TITANIO NEGRO': '#3A3B3F', 'TITANIO BLANCO': '#ECEAE5', 'TITANIO AZUL': '#4C5B73', 'TITANIO DESIERTO': '#CDB59A', MEDIANOCHE: '#232A3B', 'BLANCO ESTELAR': '#F3EFE6' };
+  var DIAS_VIEJO = 30;
+  function puntoColor(nombre) {
+    var hex = COLOR_HEX[String(nombre || '').toUpperCase()];
+    return h('span', { class: 'punto' + (hex ? '' : ' sin-hex') + (hex === '#FFFFFF' ? ' claro' : ''), style: hex ? 'background:' + hex : null, 'aria-hidden': 'true' });
+  }
+  function diasDesde(f) {
+    var m = String(f || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return null;
+    var hoy = U.hoyISO().split('-');
+    return Math.round((Date.UTC(+hoy[0], +hoy[1] - 1, +hoy[2]) - Date.UTC(+m[1], +m[2] - 1, +m[3])) / 86400000);
+  }
+  function tituloPalabras(s) {
+    return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/(^|\s)(\S)/g, function (a, b, c) { return b + c.toUpperCase(); })
+      .replace(/\bIpad\b/g, 'iPad').replace(/\bIphone\b/g, 'iPhone').replace(/\bMacbook\b/g, 'MacBook').replace(/\bAirpods\b/g, 'AirPods').replace(/\bDji\b/g, 'DJI').replace(/\bSe\b/g, 'SE').replace(/\bXr\b/g, 'XR').replace(/\bXs\b/g, 'XS');
+  }
+  /** Separa familia, nombre corto, capacidad y si es usado. */
+  function fichaModelo(e) {
+    var cat = categoriaDe(e);
+    var base = String(e.modelo || e.producto || '').toUpperCase();
+    var cap = String(e.capacidad || '').toUpperCase().replace(/\s/g, '');
+    if (!cap) { var mc = base.match(/\b(\d+)\s?(GB|TB)\b/); if (mc) cap = mc[1] + mc[2]; }
+    base = base.replace(/\b\d+\s?(GB|TB)\b/, ' ');
+    var usado = /\bUSAD[OA]\b/.test(base);
+    base = base.replace(/\bUSAD[OA]\b/g, ' ');
+    if (e.color) base = base.replace(new RegExp('\\b' + String(e.color).toUpperCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b'), ' ');
+    base = base.replace(/\s+/g, ' ').trim();
+    var familia = cat, corto = base, orden = 0;
+    var mi = base.match(/^IPHONE\s+(\d+|SE|XS|XR|X)\b/);
+    if (mi) { familia = 'iPhone ' + mi[1]; corto = base.replace(/^IPHONE\s+/, ''); orden = isNaN(+mi[1]) ? 9 : +mi[1]; }
+    else {
+      var mg = base.match(/^(IPAD|APPLE WATCH|WATCH|MACBOOK|AIRPODS)\b.*?\b(\d+)\b/);
+      if (mg && cat !== 'Otro') { orden = +mg[2]; }
+    }
+    return { categoria: cat, familia: familia, orden: orden, nombre: tituloPalabras(corto || base || e.producto), capacidad: cap, usado: usado };
+  }
+  var ORDEN_CAT = { iPhone: 1, iPad: 2, Mac: 3, Watch: 4, AirPods: 5, DJI: 6, Otro: 8, 'Sin categoría': 9 };
+  function tarjetasModelos(lista, admin, abrir) {
+    var fams = {};
+    lista.forEach(function (e) {
+      var f = fichaModelo(e);
+      var kf = f.familia;
+      fams[kf] = fams[kf] || { familia: kf, categoria: f.categoria, orden: f.orden, grupos: {} };
+      var kg = f.nombre + '|' + f.capacidad + '|' + (f.usado ? 'u' : 'n');
+      var g = fams[kf].grupos[kg] = fams[kf].grupos[kg] || { nombre: f.nombre, capacidad: f.capacidad, usado: f.usado, equipos: [] };
+      g.equipos.push(e);
+    });
+    var cont = h('div', { class: 'familias' });
+    Object.keys(fams).map(function (k) { return fams[k]; }).sort(function (a, b) {
+      return (ORDEN_CAT[a.categoria] || 7) - (ORDEN_CAT[b.categoria] || 7) || a.orden - b.orden || a.familia.localeCompare(b.familia);
+    }).forEach(function (fam) {
+      var grupos = Object.keys(fam.grupos).map(function (k) { return fam.grupos[k]; }).sort(function (a, b) {
+        return a.nombre.length - b.nombre.length || a.nombre.localeCompare(b.nombre) || (parseInt(a.capacidad, 10) * (/TB/.test(a.capacidad) ? 1024 : 1)) - (parseInt(b.capacidad, 10) * (/TB/.test(b.capacidad) ? 1024 : 1)) || (a.usado ? 1 : 0) - (b.usado ? 1 : 0);
+      });
+      var n = grupos.reduce(function (a, g) { return a + g.equipos.length; }, 0);
+      var sec = h('section', { class: 'familia', 'data-familia': fam.familia }, h('h3', { class: 'familia-tit' }, fam.familia, h('span', { class: 'familia-n' }, U.entero(n) + (n === 1 ? ' unidad' : ' unidades'))));
+      var rej = h('div', { class: 'tarjetas-mod' });
+      grupos.forEach(function (g) { rej.appendChild(tarjetaModelo(g, admin, abrir)); });
+      sec.appendChild(rej);
+      cont.appendChild(sec);
+    });
+    return cont;
+  }
+  function tarjetaModelo(g, admin, abrir) {
+    var eqs = g.equipos, n = eqs.length;
+    var colores = contarColores(eqs);
+    var viejos = eqs.filter(function (e) { var d = diasDesde(e.fecha_ingreso); return d !== null && d > DIAS_VIEJO; }).length;
+    var conCosto = eqs.filter(function (e) { return U.num(e.costo_total); });
+    var prom = conCosto.length ? Math.round(conCosto.reduce(function (a, e) { return a + U.num(e.costo_total); }, 0) / conCosto.length) : 0;
+    var abierta = false;
+    var detalle = h('div', { class: 'tm-detalle', hidden: true });
+    var lineaColores = h('div', { class: 'tm-colores' });
+    function pintarColores() {
+      U.vaciar(lineaColores);
+      var ver = abierta ? colores : colores.slice(0, 3);
+      ver.forEach(function (c) { lineaColores.appendChild(h('span', { class: 'tm-color' }, puntoColor(c.color), c.color, n > 1 ? h('b', null, ' ' + c.n) : null)); });
+      if (!abierta && colores.length > 3) lineaColores.appendChild(h('span', { class: 'tm-mas' }, '+' + (colores.length - 3) + ' más'));
+    }
+    var btn = h('button', { type: 'button', class: 'tm-flecha', 'aria-expanded': 'false', 'aria-label': 'Ver los ' + n + ' equipos de ' + g.nombre + ' ' + g.capacidad }, '▾');
+    var tarjeta = h('article', { class: 'tm' },
+      h('div', { class: 'tm-cab' },
+        h('div', null, h('div', { class: 'tm-nombre' }, g.nombre),
+          h('div', { class: 'tm-chips' }, g.capacidad ? h('span', { class: 'tm-cap' }, g.capacidad.replace(/(\d)(GB|TB)/, '$1 $2')) : null, g.usado ? h('span', { class: 'tm-usado' }, 'Usado') : null)),
+        h('div', { class: 'tm-unid' }, h('div', { class: 'tm-num' }, U.entero(n)), h('div', { class: 'tm-unid-t' }, n === 1 ? 'UNID.' : 'UNIDS.'))),
+      h('div', { class: 'tm-medio' },
+        admin ? h('div', { class: 'tm-precio', title: 'Costo promedio (solo usted lo ve)' }, prom ? U.cop(prom) : 'Sin costo', prom && conCosto.length < n ? h('span', { class: 'tm-nota' }, ' · ' + (n - conCosto.length) + ' sin costo') : null) : h('div'),
+        btn),
+      lineaColores,
+      viejos ? h('div', null, h('span', { class: 'tm-viejo' }, '● ' + viejos + ' con +' + DIAS_VIEJO + ' días')) : null,
+      h('div', { class: 'tm-barra', role: 'img', 'aria-label': (n - viejos) + ' con ' + DIAS_VIEJO + ' días o menos, ' + viejos + ' con más de ' + DIAS_VIEJO + ' días' },
+        h('span', { class: 'tm-verde', style: 'flex:' + (n - viejos) }), viejos ? h('span', { class: 'tm-rojo', style: 'flex:' + viejos }) : null),
+      detalle);
+    function alternar() {
+      abierta = !abierta;
+      btn.setAttribute('aria-expanded', abierta ? 'true' : 'false');
+      tarjeta.classList.toggle('abierta', abierta);
+      pintarColores();
+      detalle.hidden = !abierta;
+      if (abierta && !detalle.firstChild) {
+        eqs.slice().sort(function (a, b) { return (diasDesde(b.fecha_ingreso) || 0) - (diasDesde(a.fecha_ingreso) || 0); }).forEach(function (e) {
+          var d = diasDesde(e.fecha_ingreso);
+          detalle.appendChild(h('button', { type: 'button', class: 'tm-eq', onClick: function () { abrir(e); } },
+            puntoColor(colorNorm(e.color)),
+            h('span', { class: 'mono' }, e.imei),
+            h('span', { class: 'tm-eq-bod' }, e.bodega + (e.estado !== 'disponible' ? ' · ' + U.estadoTxt(e.estado) : '')),
+            h('span', { class: 'tm-eq-dias' + (d !== null && d > DIAS_VIEJO ? ' rojo' : '') }, d === null ? 'sin fecha' : d + ' d'),
+            admin ? h('span', { class: 'tm-eq-costo' }, e.costo_total ? U.cop(e.costo_total) : 'Sin costo') : null));
+        });
+      }
+    }
+    btn.addEventListener('click', alternar);
+    pintarColores();
+    return tarjeta;
+  }
+  function tarjetaResumen(lista, admin, tituloTxt, abrir) {
     var res = resumirEquipos(lista);
     var caja = h('section', { class: 'card pila resumen-cat', 'data-resumen': '1' });
     var total = lista.length, costoTot = res.reduce(function (a, c) { return a + c.costo; }, 0);
@@ -295,24 +413,7 @@
     kp.appendChild(kpi('Colores', String(contarColores(lista).length)));
     caja.appendChild(kp);
     caja.appendChild(h('p', { class: 'colores-linea' }, h('strong', null, 'Colores: '), textoColores(contarColores(lista)) || '—'));
-    res.forEach(function (c) {
-      var cols = [
-        { t: 'Modelo', v: function (g) { return g.modelo; }, prin: true },
-        { t: 'Unidades', v: function (g) { return U.entero(g.unidades); }, n: true },
-        { t: 'Colores', v: function (g) { return textoColores(g.colores); } }
-      ];
-      var pie = ['Total ' + c.categoria, U.entero(c.unidades), textoColores(c.colores)];
-      if (admin) {
-        cols.push({ t: 'Costo total', v: function (g) { return g.costo ? U.cop(g.costo) : 'Sin costo'; }, n: true });
-        cols.push({ t: 'Costo promedio', v: function (g) { var n = g.unidades - g.sin_costo; return n ? U.cop(Math.round(g.costo / n)) : '—'; }, n: true });
-        var n = c.unidades - c.sin_costo;
-        pie.push(U.cop(c.costo), n ? U.cop(Math.round(c.costo / n)) : '—');
-      }
-      var det = h('details', { class: 'res-cat', open: res.length <= 2 ? true : null },
-        h('summary', null, h('strong', null, c.categoria), ' · ' + U.entero(c.unidades) + (c.unidades === 1 ? ' unidad' : ' unidades') + (admin ? ' · ' + U.cop(c.costo) : '')),
-        h('div', { style: 'overflow-x:auto' }, tabla(cols, c.grupos, { pie: pie })));
-      caja.appendChild(det);
-    });
+    caja.appendChild(tarjetasModelos(lista, admin, abrir || function () {}));
     return caja;
   }
 
@@ -323,7 +424,7 @@
     var porBodega = ctx.op === 'bodega';
     return Promise.all([bodegas(), API.llamar('listarEquipos', {})]).then(function (r) {
       var bods = r[0], equipos = r[1] || [];
-      var st = { bodega: porBodega ? (ctx.params.b || (bods.filter(function (b) { return !esConsig(b); })[0] || bods[0] || {}).id) : (ctx.params.b || ''), categoria: ctx.params.cat || '', texto: '', estado: '', limite: 100, resumen: !!ctx.params.cat, sel: null };
+      var st = { bodega: porBodega ? (ctx.params.b || (bods.filter(function (b) { return !esConsig(b); })[0] || bods[0] || {}).id) : (ctx.params.b || ''), categoria: ctx.params.cat || '', texto: '', estado: '', limite: 100, resumen: ctx.params.resumen !== '0', sel: null };
       var root = U.vaciar(ctx.root);
 
       var msgBus = h('div', { class: 'mensajes' });
@@ -412,7 +513,7 @@
         var b = bods.filter(function (x) { return x.id === st.bodega; })[0];
         var nombreFiltro = (st.categoria ? st.categoria + ' · ' : '') + (b ? b.nombre : 'Todas las ubicaciones');
         U.vaciar(zonaRes);
-        if (st.resumen) zonaRes.appendChild(tarjetaResumen(fil, ctx.admin, nombreFiltro));
+        if (st.resumen) zonaRes.appendChild(tarjetaResumen(fil, ctx.admin, nombreFiltro, function (e) { API.llamar('buscarImei', { imei: e.imei }).then(function (eq) { if (eq) abrirFicha(ctx, eq); }, function (er) { ctx.avisar('error', er.message); }); }));
         var cols = [];
         if (st.sel) cols.push({ t: 'Sel.', v: function (e) {
           if (!trasladable(e)) return '';
