@@ -9,7 +9,7 @@ var SPREADSHEET_ID = '';
 
 var ZONA = 'America/Bogota';
 /** Versión del servidor. La app compara este número y avisa si falta publicar una versión nueva. */
-var VERSION_API = '2.2.1';
+var VERSION_API = '2.3.0';
 /** Súbala cuando cambien pestañas, columnas o parámetros: la primera petición actualiza la hoja sola. Si solo se agregó una columna y se olvida, igual se actualiza (ver versionHoja_). */
 var VERSION_ESQUEMA = '2.0.0';
 var DURACION_SESION_SEG = 21600; // 6 h, el máximo de CacheService

@@ -4,7 +4,7 @@
   var CFG = window.JOTA_CONFIG || {};
   var DEMO = !String(CFG.API_URL || '').trim();
   /** Versión del servidor que necesita esta app (VERSION_API en apps-script/Config.gs). */
-  var VERSION_SERVIDOR = '2.2.1';
+  var VERSION_SERVIDOR = '2.3.0';
   /** Desde esta el servidor reconoce un guardado repetido y guarda el costo en USDT. */
   var CON_CLAVES = '2.0.0';
   var ESPERA_MS = 90000;
@@ -112,7 +112,8 @@
     [/^(crearVenta|editarVenta|entregarConsignacion|editarConsignacion)$/, 'recibe', '2.1.0', function () { return 'quién recibe. Deje vacío ese campo'; }],
     [/^guardarGasto$/, 'por_pagar', '2.2.0', function () { return 'los gastos sin pagar. Anótelo en Compras › Por pagar'; }],
     [/^guardarPorPagar$/, 'es_gasto', '2.2.0', function () { return 'que una deuda es un gasto. Déjela en "No"'; }],
-    [/^guardarTercero$/, 'cupo_cop', '2.2.0', function () { return 'el cupo de crédito. Déjelo vacío'; }]
+    [/^guardarTercero$/, 'cupo_cop', '2.2.0', function () { return 'el cupo de crédito. Déjelo vacío'; }],
+    [/^cargarDatos$/, 'hojas', '2.3.0', function () { return 'todo lo que puede traer este Excel. No lo suba'; }]
   ];
   function seCalla(action, data) { return CALLADOS.filter(function (c) { return data && data[c[1]] && c[0].test(action) && servidorViejo(c[2]); })[0]; }
 

@@ -27,7 +27,7 @@ function nombreProducto_(p) {
 }
 
 /** El mismo color escrito de otra forma en la carga inicial. Debe ser igual a COLOR_NORM de screens.js (lo revisa documentos.test.js). */
-var COLOR_IGUAL = { NEGRA: 'NEGRO', BLANCA: 'BLANCO', DORADA: 'DORADO', MORADA: 'MORADO', ROSADA: 'ROSADO', ROSA: 'ROSADO', AMARILLA: 'AMARILLO', PLATEADA: 'SILVER', PLATEADO: 'SILVER', PLATA: 'SILVER', GLACIER: 'GLACER', VATURAL: 'NATURAL' };
+var COLOR_IGUAL = { NEGRA: 'NEGRO', BLANCA: 'BLANCO', DORADA: 'DORADO', MORADA: 'MORADO', ROSADA: 'ROSADO', ROSA: 'ROSADO', AMARILLA: 'AMARILLO', PLATEADA: 'SILVER', PLATEADO: 'SILVER', PLATA: 'SILVER', GLACIER: 'GLACER', GLACIAR: 'GLACER', VATURAL: 'NATURAL', BORGONA: 'BORGOÑA' };
 
 /**
  * Nombre de un equipo, con su color. En lo de la carga inicial el color no está en el producto sino en cada equipo. Si lo anotado es una frase y no

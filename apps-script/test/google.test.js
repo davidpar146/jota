@@ -784,9 +784,15 @@ test('con el servidor anterior, un dato que todavía no conoce no se pierde en s
   await assert.rejects(c.API.llamar('guardarGasto', Object.assign({ por_pagar: true }, gasto)), (e) => e.code === 'VALIDATION' && /no guarda los gastos sin pagar/.test(e.message));
   await assert.rejects(c.API.llamar('guardarPorPagar', { concepto: 'Arriendo', moneda: 'COP', valor: 500000, es_gasto: true }), (e) => /no guarda que una deuda es un gasto/.test(e.message));
   assert.equal(gastos(), antes);
+  const excel = { hojas: { gastos_nuevos: [{ fila: 5, fecha: '2026-12-10', que: 'Bolsas y cinta', valor: 82000, categoria: env.filas('categorias_gasto').find((x) => x.nombre && !x.sistema).nombre }] }, aplicar: true };
+  version.ok = '2.2.1'; // conoce el Excel, pero no esa hoja: la dejaría por fuera sin decirlo
+  await assert.rejects(c.API.llamar('cargarDatos', excel), (e) => e.code === 'VALIDATION' && /todavía no guarda todo lo que puede traer este Excel\. No lo suba mientras se publica la versión nueva/.test(e.message));
+  assert.equal(gastos(), antes);
   version.ok = '9.9.9'; // publicaron la nueva con la app abierta
   await c.API.llamar('guardarGasto', Object.assign({ por_pagar: true }, gasto));
   assert.equal(gastos(), antes + 1);
+  await c.API.llamar('cargarDatos', excel);
+  assert.equal(gastos(), antes + 2);
 });
 
 test('al publicar la versión nueva con la app abierta, el aviso de que falta publicarla se quita solo', async () => {

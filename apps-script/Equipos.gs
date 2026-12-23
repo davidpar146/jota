@@ -298,6 +298,13 @@ function accionEditarEquipo_(data, usuario) {
     var soloAdmin = ['imei', 'producto_id', 'proveedor_id', 'fecha_ingreso'].filter(function (k) { return cambios[k] !== undefined; });
     if (soloAdmin.length && usuario.rol !== 'admin') throw err_('FORBIDDEN', 'Solo el administrador puede cambiar el IMEI o número principal, el producto, el proveedor y la fecha de ingreso.');
     if (!textos.length) return equiposDetalle_(eq, usuario);
+    if (cambios.imei !== undefined && !docsCodigo_(eq.imei) && docsCodigo_(cambios.imei)) { // entró sin IMEI y ya lo tiene: sobra el aviso que dejó la carga inicial
+      var conAviso = String((cambios.nota === undefined ? eq.nota : cambios.nota) || ''), sinAviso = equiposSinAvisoImei_(conAviso);
+      if (sinAviso !== conAviso) cambios.nota = sinAviso;
+      filas_('consignaciones').forEach(function (c) {
+        if (String(c.equipo_id) === String(eq.id) && equiposSinAvisoImei_(c.nota) !== String(c.nota || '')) actualizar_('consignaciones', c, { nota: equiposSinAvisoImei_(c.nota) });
+      });
+    }
 
     var antes = limpio_(eq), nombre = equiposTexto_(eq, productos), detalle = textoDato_(textos.join('; '), 300);
     actualizar_('equipos', eq, cambios);
@@ -307,6 +314,8 @@ function accionEditarEquipo_(data, usuario) {
     return equiposDetalle_(eq, usuario);
   });
 }
+
+function equiposSinAvisoImei_(nota) { return String(nota || '').split(' · ').filter(function (x) { return norm_(x) !== 'falta escribir el imei'; }).join(' · '); }
 
 /** Valida los números de la caja que cambian y que ningún otro equipo los tenga. */
 function equiposRevisarNumeros_(eq, numeros) {

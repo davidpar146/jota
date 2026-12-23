@@ -21,6 +21,22 @@ function siguienteNumeroVenta_() {
   return numeroConCeros_(n);
 }
 
+/** "558", "0558" y "#558" son el mismo número. */
+function mismoNumeroVenta_(a, b) {
+  function solo(x) { return norm_(x).replace(/^#\s*/, '').replace(/^0+(?=\d)/, ''); }
+  return !!solo(a) && solo(a) === solo(b);
+}
+
+/** Número que la factura ya tenía en el talonario o en el Excel; vacío = el que sigue. Uno que ya se usó no se repite, aunque esa factura esté anulada. */
+function numeroVenta_(dado) {
+  var n = textoDato_(dado, 21).toUpperCase().replace(/^#\s*/, '');
+  if (!n) return siguienteNumeroVenta_();
+  if (!/^[A-Z0-9][A-Z0-9 .\/-]{0,19}$/.test(n)) throw err_('VALIDATION', 'Revise el número de la factura: use letras, números y guiones, máximo 20.');
+  var ya = filas_('ventas').filter(function (v) { return mismoNumeroVenta_(v.numero, n); })[0], t = ya ? buscar_('terceros', 'id', ya.cliente_id) : null;
+  if (ya) throw err_('CONFLICT', 'Ya hay una factura con el número ' + ya.numero + (t ? ', de ' + t.nombre : '') + (soloFecha_(ya.fecha) ? ', del ' + fechaTexto_(ya.fecha) : '') + (norm_(ya.estado) === 'anulada' ? ' (anulada)' : '') + '. Use otro número o déjelo vacío.');
+  return n;
+}
+
 function lineasDeVenta_(ventaId) { return filas_('venta_lineas').filter(function (l) { return String(l.venta_id) === String(ventaId); }); }
 
 function aplicacionesDeVenta_(ventaId) {
@@ -273,7 +289,7 @@ function plazoDe_(tercero) { return !vacio_(tercero.plazo_dias) && num_(tercero.
 /**
  * Crea la factura con sus líneas, saca los equipos del inventario y registra los pagos.
  * d: {cliente (fila), fecha, tipo 'contado'|'credito', vence?, observacion, recibe?, origen 'venta'|'consignacion', margen_tipo, margen_valor,
- *     lineas: [{equipo (fila), precio_cop, precio_sugerido, margen_tipo, margen_valor, bajo_minimo, consignacion_id?}],
+ *     numero? (el que ya tenía; vacío = el siguiente), lineas: [{equipo (fila), precio_cop, precio_sugerido, margen_tipo, margen_valor, bajo_minimo, consignacion_id?}],
  *     pagos: [{medio_id, monto, tasa?, nota?}], usar_a_favor? (en contado: pagar primero con el saldo a favor del cliente),
  *     abonado_previo? (pesos ya pagados antes de esta app)}
  * @return {{venta, lineas, abonos, favor}} favor: a crédito, lo que pagó de esta factura con el saldo a favor que ya tenía
@@ -286,7 +302,7 @@ function registrarVenta_(d, usuario) {
     id: siguienteId_('VE'), fecha: fecha, cliente_id: d.cliente.id, tipo: credito ? 'credito' : 'contado',
     vence: credito ? (d.vence || sumarDias_(fecha, plazoDe_(d.cliente))) : '',
     total_cop: total, costo_total: '', utilidad: '', saldo: total, estado: 'abierta', usuario: usuario.email,
-    numero: siguienteNumeroVenta_(), observacion: d.observacion || '', origen_migracion: '',
+    numero: numeroVenta_(d.numero), observacion: d.observacion || '', origen_migracion: '',
     margen_tipo: d.margen_tipo || '', margen_valor: vacio_(d.margen_valor) ? '' : d.margen_valor, origen: d.origen || 'venta',
     soporte_enviado: false, soporte_fecha: '', soporte_usuario: '', anulada_fecha: '', anulada_motivo: '', creado: ahora, recibe: d.recibe || ''
   });

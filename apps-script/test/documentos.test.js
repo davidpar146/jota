@@ -327,6 +327,7 @@ test('el color de lo que vino en la carga inicial está en el equipo y no en el 
   assert.equal(n({ modelo: 'IPHONE 16 PRO' }, { color: 'Titanio Natural' }), 'IPHONE 16 PRO TITANIO NATURAL');
   assert.equal(n(undefined, { color: 'AZUL' }), '');
   assert.equal(n({ modelo: 'IPHONE 16' }, { color: 'rosada' }), 'IPHONE 16 ROSADO');
+  assert.equal(n({ modelo: 'IPHONE 18' }, { color: 'BORGONA' }), 'IPHONE 18 BORGOÑA');
   // el servidor y la app llaman igual a cada color: si no, la lista de precios y la remisión dirían cosas distintas
   const app = fs.readFileSync(path.join(__dirname, '..', '..', 'screens.js'), 'utf8').match(/COLOR_NORM = (\{.*?\});/)[1];
   assert.deepEqual(Object.assign({}, env.ctx.COLOR_IGUAL), new Function('return ' + app)());

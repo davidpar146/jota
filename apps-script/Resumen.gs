@@ -168,7 +168,7 @@ function resumenTramo_(d, desde, hasta) {
   var ini = d.inicio > desde ? d.inicio : desde;
   function dentro(x) { return x.fecha !== '' && x.fecha >= ini && x.fecha <= hasta; }
   var ventas = d.ventas.filter(dentro), conCosto = ventas.filter(function (v) { return v.utilidad !== null; }), pagado = d.pagado.filter(dentro), sinCosto = {};
-  pagado.forEach(function (x) { if (x.valor === null) sinCosto[x.venta_id] = (sinCosto[x.venta_id] || 0) + x.pagado; });
+  pagado.forEach(function (x) { if (x.valor === null && x.entro) sinCosto[x.venta_id] = (sinCosto[x.venta_id] || 0) + x.pagado; }); // un saldo que se puso al día es de antes de la app: no lo pagaron en estas fechas
   var recaudo = (d.recaudo || []).filter(dentro), devuelto = recaudo.filter(function (x) { return x.devolucion; }), gastos = (d.gastos || []).filter(dentro), clases = {};
   CLASES_GASTO.forEach(function (c) { clases[c.id] = resumenSuma_(gastos.filter(function (g) { return g.clase === c.id; }), 'valor'); });
   var r = {

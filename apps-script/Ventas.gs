@@ -196,7 +196,7 @@ function ventasDetalle_(v, usuario) {
 
 /**
  * crearVenta {cliente_id, fecha?, tipo, vence?, observacion?, recibe? (nombre y cédula), margen_tipo?, margen_valor?, guardar_margen?, lineas:[{equipo_id, precio_cop, margen_tipo?, margen_valor?}],
- * pagos:[{medio_id, monto, tasa?}], usar_a_favor?, confirmar_minimo?, confirmar_reparacion?, confirmar_excedente?, confirmar_cupo?} → detalle de la factura.
+ * pagos:[{medio_id, monto, tasa?}], usar_a_favor?, numero? (el que ya tenía; solo administrador), confirmar_minimo?, confirmar_reparacion?, confirmar_excedente?, confirmar_cupo?} → detalle de la factura.
  */
 function accionCrearVenta_(data, usuario) {
   data = data || {};
@@ -216,7 +216,7 @@ function accionCrearVenta_(data, usuario) {
     }
     var r = registrarVenta_({
       cliente: cliente, fecha: fecha, tipo: tipo, vence: vence, observacion: textoDato_(data.observacion, 500), recibe: tercerosRecibe_(data.recibe), origen: 'venta',
-      margen_tipo: margen ? margen.tipo : '', margen_valor: margen ? margen.valor : '', lineas: lineas, pagos: pagos, usar_a_favor: usaFavor
+      margen_tipo: margen ? margen.tipo : '', margen_valor: margen ? margen.valor : '', lineas: lineas, pagos: pagos, usar_a_favor: usaFavor, numero: esAdmin ? data.numero : ''
     }, usuario), v = r.venta;
     if (sobra > 0) aplicarFifo_(cliente.id); // lo que pagó de más abona lo más viejo que debe
     ventasMargenes_(lineas, v, cliente, margen, usuario);
@@ -373,6 +373,9 @@ function ventasRevisarReabiertas_(v, saldos, data) {
     : 'otras facturas, que quedarían debiendo:\n' + otras.map(function (o) { return '• ' + ventasNumero_(o) + ': ' + formatoPesos_(pesos_(o.saldo)); }).join('\n')) + '\n¿Continuar?');
 }
 
+/** La carga del cuaderno dejó dudas anotadas en la observación ("Fecha por confirmar · …"): cuando llega el dato, esa parte sobra. */
+function ventasSinDuda_(observacion, duda) { return String(observacion || '').split(' · ').filter(function (p) { return !duda.test(p); }).join(' · '); }
+
 /**
  * editarVenta {id, fecha?, tipo?, vence?, observacion?, recibe?, cliente_id?, total_cop? (solo facturas sin equipos), lineas?:[{id, precio_cop}], confirmar_minimo?, confirmar_conciliado?, confirmar_reabiertas?, confirmar_cupo?} → detalle.
  * Solo cambia lo que venga. Si baja el total, lo pagado de más se suelta y vuelve a abonar lo más viejo que deba el cliente.
@@ -405,6 +408,7 @@ function accionEditarVenta_(data, usuario) {
     if (tipo !== tipoAntes) cambios.tipo = tipo;
     if (vence !== (soloFecha_(v.vence) || '')) cambios.vence = vence;
     if (data.observacion !== undefined) { var obs = textoDato_(data.observacion, 500); if (obs !== String(v.observacion || '')) cambios.observacion = obs; }
+    if (cambios.fecha && !fechaAntes && cambios.observacion === undefined) { var clara = ventasSinDuda_(v.observacion, /^fecha por confirmar$/i); if (clara !== String(v.observacion || '')) cambios.observacion = clara; }
     if (data.recibe !== undefined) { var recibe = tercerosRecibe_(data.recibe); if (recibe !== String(v.recibe || '')) { cambios.recibe = recibe; tercerosRecibio_(cliente, recibe); } }
 
     // precios (o el valor total, en las facturas que se cargaron sin equipos)
