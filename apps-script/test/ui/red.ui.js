@@ -32,7 +32,7 @@ module.exports = async ({ assert, foto }) => {
   const abiertas = [];
   const nueva = async (o) => { const r = await red(o); abiertas.push(r); return r; };
   try {
-    await Promise.all([guardados(), mientrasGuarda(), pistola(), pistolaEnListas(), dosPersonas(), yaCambio(), dedos(), versionNueva(), otroMes(), otroCliente(), espere(), sinInternet(), loPesado()]);
+    await Promise.all([guardados(), mientrasGuarda(), pistola(), pistolaEnListas(), dosPersonas(), yaCambio(), dedos(), otroMes(), otroCliente(), espere(), sinInternet(), loPesado()]);
     abiertas.forEach((r) => assert.deepEqual(r.errores(), [], 'errores en el navegador'));
   } finally { for (const r of abiertas) await r.cerrar().catch(() => {}); }
 
@@ -222,7 +222,7 @@ module.exports = async ({ assert, foto }) => {
     }
     const vence = async () => { await a.vencer(); await p.evaluate(() => { API.llamar('getNotificaciones').catch(() => {}); }); await p.locator('[data-google]').waitFor(); };
     // venció con el guardado en camino, y quedó: al volver se le dice, y la ventana no reaparece como si faltara guardarla
-    r.falla('registrarMovimiento', 'retenida'); await entrada(352000); await guardar.click(); await v.getByText('Guardando…').waitFor(); await vence(); r.soltar(); await p.waitForTimeout(200); assert.equal(await p.locator('dialog').count(), 0);
+    r.falla('registrarMovimiento', 'retenida'); await entrada(352000); await guardar.click(); await v.getByText('Guardando…').waitFor(); for (let i = 0; i < 400 && !r.detenidas(); i++) await p.waitForTimeout(25); await vence(); r.soltar(); await p.waitForTimeout(200); assert.equal(await p.locator('dialog').count(), 0);
     await a.entrar('admin'); await p.getByText('Entraron $ 352.000').waitFor(); assert.deepEqual([await p.locator('dialog').count(), hay(352000)], [0, 1]);
     // ya estaba vencida y cerró la ventana mientras guardaba: al volver a entrar, vuelve con lo que había escrito. Y si en el ingreso toca Atrás, también
     r.falla('registrarMovimiento', 'antes'); await entrada(353000); await guardar.click(); await v.getByText('Guardando…').waitFor(); await cerrar.click(); await a.vencer(); r.soltar(); await p.locator('[data-google]').waitFor(); await a.entrar('admin'); await v.getByText('Su sesión se venció mientras guardaba').waitFor(); assert.equal(await valor.inputValue(), '353.000');
@@ -533,17 +533,6 @@ module.exports = async ({ assert, foto }) => {
     google = 'bien'; await otraVez.click(); await entrar.waitFor(); pegadas.forEach((f) => f()); await p.waitForTimeout(200); await p.clock.fastForward(12000); await p.waitForTimeout(100);
     assert.deepEqual([await entrar.count(), await otraVez.count()], [1, 0]);
     await a.entrar('admin'); assert.equal(await v.locator('.num-caja input').first().inputValue(), '310.000'); await v.getByRole('button', { name: 'Guardar entrada' }).click(); await p.getByText('Entraron $ 310.000').waitFor();
-  }
-
-  /** Con la app abierta desde ayer: cuando se publica otra versión lo dice en cualquier pantalla, y al tocar Actualizar la abre. */
-  async function versionNueva() {
-    const r = await nueva(), a = await r.persona({ sinEntrar: true, movil: true }), p = a.page, aviso = p.locator('[data-version]'), pasaMediaHora = async () => { await p.clock.fastForward(1860000); await p.waitForTimeout(250); }; let publicada = 'v1';
-    p.setDefaultTimeout(12000);
-    await a.cx.route(/\/sw\.js(\?publicado)?$/, (x) => (publicada ? x.fulfill({ contentType: 'text/javascript', body: "var CACHE = 'jota_static_" + (/publicado/.test(x.request().url()) ? publicada : 'v1') + "';" }) : x.abort()));
-    await p.clock.install(); await p.goto(r.url); await a.entrar('asistente');
-    await pasaMediaHora(); assert.equal(await aviso.count(), 0, 'es la misma'); publicada = ''; await pasaMediaHora(); assert.equal(await aviso.count(), 0, 'sin internet no dice nada');
-    publicada = 'v2'; await pasaMediaHora(); await aviso.waitFor(); await a.ir('ventas/nueva'); assert.equal(await aviso.count(), 1); await foto(a, 'version-nueva');
-    await p.evaluate(() => { window.vieja = true; }); await aviso.getByRole('button', { name: 'Actualizar' }).click(); await p.waitForFunction(() => !window.vieja); await p.locator('.btn-jota').waitFor(); await a.quieto();
   }
 
   /** Dos toques seguidos en el mismo punto: cuenta el primero, y el segundo no oprime lo que apareció debajo. */

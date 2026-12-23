@@ -100,6 +100,7 @@ La primera vez que use la cámara, el navegador pide permiso: **Permitir**.
 
 | Lo que ve | Qué hacer |
 |---|---|
+| "Hay una versión nueva de JOTA" o "Esta página es de la versión anterior de JOTA" | Toque **Actualizar** y espere a que se abra sola. En un computador también sirve Ctrl + F5 |
 | "Falta actualizar el servidor de Google" o "Esta función necesita la versión nueva del servidor" | Haga la parte A. Casi siempre falta el paso 5 (Nueva versión) |
 | "No se pudo abrir el archivo" al abrir Apps Script o al implementar | Hay varias cuentas de Google abiertas. Use una ventana de incógnito e ingrese solo con la cuenta dueña de la hoja |
 | "Error 400: origin_mismatch" al entrar | Revise el origen autorizado (parte C, paso 3) y espere 5 minutos |

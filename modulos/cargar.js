@@ -182,7 +182,10 @@
       ctx.limpiarAvisos(); // "Se guardaron…" era del archivo anterior
       U.vaciar(res); U.vaciar(msg).appendChild(U.aviso('info', 'Leyendo ' + f.name + '…'));
       btnArchivo.disabled = true;
-      XLSX_JOTA.leer(f).then(function (libro) {
+      ctx.versionVieja().then(function (si) { // la de antes no conoce las hojas nuevas: diría que el archivo está malo
+        if (si) throw new Error('Esta página es de la versión anterior de JOTA y puede no leer bien este archivo. Toque Actualizar, arriba, y elíjalo otra vez.');
+        return XLSX_JOTA.leer(f);
+      }).then(function (libro) {
         var d = interpretar(libro);
         if (!d.leidas.length) throw new Error('El archivo "' + f.name + '" no tiene las hojas de la plantilla (Cuentas, Clientes, Facturas…). Mire que haya escogido el que es y elíjalo otra vez.');
         if (!Object.keys(d.hojas).length) throw new Error('El archivo no trae nada escrito todavía. Llene las celdas que cambiaron y súbalo de nuevo.');

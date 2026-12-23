@@ -123,6 +123,7 @@
     if (location.hash !== p.ruta) history.replaceState(null, '', p.ruta); // tocó Atrás en el ingreso
     U.vaciar(app).appendChild(p.main);
     vista = p.vista; rutaVista = p.ruta; hayCambios = p.cambios; alSalirFns = p.alSalir; document.title = p.titulo;
+    ponerAvisoVersion(); // si se supo mientras estaba en el ingreso
     p.ventanas.forEach(function (d) { d.volverAAbrir(); });
     vista.avisar('info', 'Su sesión había vencido. Aquí sigue lo que estaba haciendo.');
     window.scrollTo(0, p.y);
@@ -332,7 +333,9 @@
       alSalir: function (f) { if (vista === ctx) alSalirFns.push(f); },
       /** f() dice si hay algo escrito sin guardar: antes de ir a otra pantalla se pregunta. Se olvida al cambiar de pantalla. */
       vigilarCambios: function (f) { if (vista === ctx) hayCambios = f; },
-      refrescarCampana: refrescarCampana
+      refrescarCampana: refrescarCampana,
+      /** Promesa: true si esta página ya no es la publicada (queda dicho arriba, con el botón para actualizarla). Si en 4 segundos no se sabe, false. */
+      versionVieja: function () { return Promise.race([revisarVersion(), new Promise(function (listo) { setTimeout(function () { listo(hayVersion); }, 4000); })]); }
       // releer: la pone cada pantalla que sabe traer otra vez lo suyo sin perder los filtros; las demás se cargan de nuevo
     };
     vista = ctx;
@@ -347,24 +350,81 @@
     refrescarCampana(true);
   }
   // ---------------- versión nueva de la app ----------------
-  /* Con la app abierta desde ayer siguen andando los programas de ayer: al volver a ella, y de vez en cuando, se mira si ya se publicó otra. */
-  var version = '', hayVersion = false, revisada = Date.now(), REVISAR_MS = 1800000;
-  function leerVersion(cual) { return fetch('./sw.js' + cual, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { return (t.match(/CACHE = '([^']+)'/) || ['', ''])[1]; }); }
+  /*
+   * Esta página puede ser de una versión anterior a la publicada: quedó abierta desde ayer, o el internet estaba lento al abrirla y salió la copia de la vez
+   * pasada (ver sw.js). Se mira apenas abre, al volver a ella, de vez en cuando y antes de leer un Excel.
+   */
+  var VERSION_APP = 23; // la misma de CACHE en sw.js: una prueba revisa que coincidan
+  var hayVersion = false, revisada = 0, REVISAR_MS = 300000;
+  /** Promesa: true si ya se publicó una más nueva que esta (y queda dicho arriba). Si no se alcanza a saber, false. */
   function revisarVersion() {
-    if (!version || hayVersion || document.hidden || Date.now() - revisada < REVISAR_MS) return;
+    if (hayVersion) return Promise.resolve(true);
     revisada = Date.now();
-    leerVersion('?publicado').then(function (v) {
-      if (!v || v === version || hayVersion) return;
+    return fetch('./sw.js?publicado', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      if (hayVersion || !(+(t.match(/CACHE = 'jota_static_v(\d+)'/) || [])[1] > VERSION_APP)) return hayVersion;
       hayVersion = true;
-      var m = usuario && app.querySelector('main'); if (m) m.insertBefore(avisoVersion(), m.querySelector('.mensajes'));
-    }, function () { /* sin internet: se mira más tarde */ });
+      ponerAvisoVersion();
+      return true;
+    }).catch(function () { revisada = 0; return hayVersion; }); // sin internet: se mira otra vez al minuto
   }
+  function revisarAVeces() { if (!hayVersion && !document.hidden && Date.now() - revisada >= REVISAR_MS) revisarVersion(); }
   function avisoVersion() {
-    return h('div', { class: 'aviso info', role: 'status', 'data-version': '1' }, 'Hay una versión nueva de JOTA. ', h('button', { type: 'button', class: 'btn', onClick: function () { siPuedeSalir(function () { location.reload(); }); } }, 'Actualizar'));
+    return h('div', { class: 'aviso info', role: 'status', 'data-version': '1' }, 'Hay una versión nueva de JOTA. ', h('button', { type: 'button', class: 'btn', onClick: actualizar }, 'Actualizar'));
   }
-  leerVersion('').then(function (v) { version = v; }, function () { /* igual */ }); // la de los programas que están andando (sale de la misma copia)
-  document.addEventListener('visibilitychange', revisarVersion);
-  setInterval(revisarVersion, 60000);
+  /** En la pantalla que ya está abierta; las que se abran después lo traen (ver pintar). */
+  function ponerAvisoVersion() {
+    var m = hayVersion && usuario && app.querySelector('main');
+    if (m && !m.querySelector('[data-version]')) m.insertBefore(avisoVersion(), m.querySelector('.mensajes'));
+  }
+  /** Promesa: true si la copia guardada en este equipo ya es más nueva que esta página: bajó sola mientras seguía abierta. Mientras está bajando hay dos copias. */
+  function yaBajo() {
+    return Promise.resolve(window.caches && caches.keys()).then(function (l) {
+      l = (l || []).filter(function (k) { return /^jota_static_v\d+$/.test(k); });
+      return l.length === 1 && +l[0].match(/\d+$/)[0] > VERSION_APP;
+    });
+  }
+  /** Promesa: la versión nueva ya está completa en este equipo. Solo recargar no alcanza: con el internet lento volvería a salir la copia de antes. */
+  function bajarVersion() {
+    var sw = navigator.serviceWorker;
+    return yaBajo().then(function (si) { return si ? null : sw && sw.getRegistration(); }).catch(function () { /* este navegador no guarda copia: al recargar viene del sitio */ }).then(function (reg) {
+      return reg && reg.update().then(function () {
+        var nueva = reg.installing || reg.waiting;
+        return nueva && new Promise(function (lista, falla) { // si no hay ninguna es porque ya terminó de bajar
+          function mirar() { if (nueva.state === 'activated') lista(); else if (nueva.state === 'redundant') falla(new Error('no bajó completa')); }
+          nueva.addEventListener('statechange', mirar); mirar();
+        });
+      });
+    });
+  }
+  function actualizar() {
+    // si no alcanzara a quedar, el mensaje o la ventana con lo que escribió saldrían detrás de esta, y al recargar se perderían
+    if (UI.guardando()) { vista.avisar('adv', 'Todavía se está guardando lo que estaba haciendo. Apenas termine, toque Actualizar otra vez.'); return; }
+    var cerrada = false, m = U.modal('Actualizar JOTA', { alCerrar: function () { cerrada = true; } });
+    var otraVez = h('button', { type: 'button', class: 'btn btn-pri', onClick: bajar }, 'Intentar de nuevo');
+    m.pie.appendChild(h('button', { type: 'button', class: 'btn', onClick: function () { m.cerrar(); } }, 'Seguir con la anterior'));
+    m.pie.appendChild(otraVez);
+    m.dlg.volverAAbrir = null; // si la sesión vence mientras baja, esta ventana no se guarda con lo que estaba haciendo: se cierra y ya no recarga
+    function decir(tipo, texto) { U.vaciar(m.cuerpo).appendChild(U.aviso(tipo, texto)); otraVez.hidden = tipo !== 'error'; }
+    function bajar() {
+      decir('info', 'Bajando la versión nueva… Con el internet lento puede tardar un minuto. Apenas termine, se abre sola.');
+      var demorada = setTimeout(function () { // el navegador puede quedarse esperando al sitio sin decir nada: que se sepa qué más hacer
+        decir('adv', 'Todavía no termina de bajar. Si espera, se abre sola apenas termine. Si el internet está bien y sigue igual: en un computador oprima Ctrl + F5; en el celular, cierre la app y ábrala otra vez.');
+      }, 60000);
+      bajarVersion().then(function () {
+        clearTimeout(demorada);
+        if (cerrada) return;
+        if (sinGuardar()) m.cerrar(); // si dejó algo a medio hacer, primero se le pregunta
+        siPuedeSalir(function () { location.reload(); });
+      }, function () {
+        clearTimeout(demorada);
+        decir('error', 'No se pudo bajar la versión nueva. Revise el internet e intente de nuevo. Si sigue igual y está en un computador, oprima Ctrl + F5.');
+      });
+    }
+    bajar();
+  }
+  revisarVersion();
+  document.addEventListener('visibilitychange', revisarAVeces);
+  setInterval(revisarAVeces, 60000);
 
   /** La app ya se actualizó pero falta publicar el servidor nuevo en Google: se avisa en vez de fallar sin explicación. */
   function avisoServidorViejo(admin) {

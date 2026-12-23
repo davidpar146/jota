@@ -1072,8 +1072,8 @@ test('api.js sabe cuáles acciones solo leen: las demás van con clave y avisan 
 
 test('sw.js: la app abre siempre con una versión completa, pregunta siempre si cambió y no toca la API ni los datos', async () => {
   const html = fs.readFileSync(path.join(APP, 'index.html'), 'utf8'), oyentes = {}, pedidos = [], copias = { jota_static_v1: {}, otra_app: {} };
-  let sitio = () => 'v1', vencer = null; // qué contesta el sitio por cada archivo: su contenido, un error o una promesa que no termina
-  class Respuesta { constructor(b, o) { Object.assign(this, { ok: true, status: 200, statusText: '', headers: new Map([['Cache-Control', 'max-age=600']]) }, o, { b }); } clone() { return this; } blob() { return Promise.resolve(this.b); } }
+  let sitio = () => 'v1', vencer = null, app = fs.readFileSync(path.join(APP, 'app.js'), 'utf8'); // qué contesta el sitio por cada archivo: su contenido, un error o una promesa que no termina; app: lo que dice app.js por dentro
+  class Respuesta { constructor(b, o) { Object.assign(this, { ok: true, status: 200, statusText: '', headers: new Map([['Cache-Control', 'max-age=600']]) }, o, { b }); } clone() { return this; } blob() { return Promise.resolve(this.b); } text() { return Promise.resolve(app); } }
   const ctx = vm.createContext({
     URL, Promise, Response: Respuesta, Headers: class extends Map { constructor(h) { super(h); } }, setTimeout: (f) => { vencer = f; },
     self: { addEventListener: (n, f) => { oyentes[n] = f; }, location: { origin: 'https://sitio.ejemplo' }, registration: { scope: 'https://sitio.ejemplo/jota/' }, skipWaiting: () => {}, clients: { claim: () => {} } },
@@ -1085,6 +1085,8 @@ test('sw.js: la app abre siempre con una versión completa, pregunta siempre si 
   });
   vm.runInContext(fs.readFileSync(path.join(APP, 'sw.js'), 'utf8'), ctx);
   assert.match(ctx.CACHE, /^jota_static_v\d+$/);
+  const esta = +app.match(/VERSION_APP = (\d+)/)[1];
+  assert.equal('jota_static_v' + esta, ctx.CACHE, 'con otro número la app no sabría si la página abierta es la publicada');
   const usa = [...html.matchAll(/(?:src|href)="(?!https?:)([^"]+)"/g)].map((m) => './' + m[1]), archivos = [...ctx.ARCHIVOS];
   assert.deepEqual(usa.filter((a) => !archivos.includes(a)), [], 'archivos de index.html que faltan en sw.js');
   assert.equal(archivos.filter((a) => a !== './' && !fs.existsSync(path.join(APP, a))).join(), '', 'uno que no exista impide instalar la app');
@@ -1105,6 +1107,11 @@ test('sw.js: la app abre siempre con una versión completa, pregunta siempre si 
   sitio = (a) => { if (a === './screens.js') throw new Error('sin red'); return 'v3'; }; assert.equal(await abrir(), 'v2', 'si falta un archivo, la anterior completa');
   sitio = (a) => (a === './api.js' ? new Promise(() => {}) : 'v3'); assert.equal(await abrir(() => vencer()), 'v2', 'y si uno se queda pegado no deja la pantalla en blanco');
   sitio = () => { throw new Error('sin red'); }; assert.equal(await abrir(), 'v2');
+  for (const x of ['var VERSION_APP = ' + (esta - 1) + ';', 'de antes de tener número']) {
+    sitio = () => 'v3'; app = x; assert.equal(await abrir(), 'v2', 'si el sitio todavía contesta con la anterior, no la pone encima de esta');
+    let espera; oyentes.install({ waitUntil: (p) => { espera = p; } }); await assert.rejects(espera, /versión/, 'ni se instala con archivos de la anterior'); pedidos.length = 0;
+  }
+  app = 'var VERSION_APP = ' + (esta + 1) + ';'; assert.equal(await abrir(), 'v3', 'una más nueva sí'); sitio = () => 'v2'; assert.equal(await abrir(), 'v2');
   // Lo pesado (hacer el PDF y leer fotos de etiquetas)
   assert.equal(ctx.AL_USAR.filter((a) => !fs.existsSync(path.join(APP, a))).join(), '');
   for (const a of ctx.AL_USAR) {

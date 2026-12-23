@@ -1,9 +1,9 @@
 /* Service worker de JOTA: solo guarda los archivos estáticos de la app para poder instalarla.
  * Nunca guarda respuestas de la API (son POST a otro dominio) ni los datos de demostración.
  * Estrategia: la app es una sola pieza. Al abrirla se le pregunta al sitio por todos los archivos a la vez; si llegan todos, se cambia la copia completa,
- * y si falta uno o el internet está muy lento, se abre la copia anterior completa. Así nunca quedan la página nueva y los programas viejos.
+ * y si falta uno o el internet está muy lento, se abre la copia anterior completa (y app.js avisa que ya hay otra). Así nunca quedan la página nueva y los programas viejos.
  * Siempre se le pregunta al sitio si cada archivo cambió: GitHub deja que el navegador los guarde 10 minutos. */
-var CACHE = 'jota_static_v22';
+var CACHE = 'jota_static_v23'; // el mismo número de VERSION_APP en app.js
 var ARCHIVOS = ['./', './index.html', './styles.css', './config.js', './util.js', './xlsx.js', './mock.js', './api.js', './scanner.js', './menu.js', './screens.js', './app.js',
   './modulos/ui.js', './modulos/cobros.js', './modulos/documentos.js', './modulos/clientes.js', './modulos/precios.js', './modulos/ventas.js', './modulos/cartera.js', './modulos/consignacion.js', './modulos/equipos.js', './modulos/conteo.js', './modulos/compras.js', './modulos/bancos.js', './modulos/gastos.js', './modulos/plan.js', './modulos/resumen.js', './modulos/inicio.js', './modulos/control.js', './modulos/cargar.js', './modulos/revisar.js', './modulos/ayuda.js',
   './sw.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
@@ -23,8 +23,19 @@ function traer(direccion, modo) {
     });
   });
 }
-/** Todos los archivos o ninguno. */
-function traerTodo(modo) { return Promise.all(ARCHIVOS.map(function (a) { return traer(a, modo); })); }
+/**
+ * Todos los archivos o ninguno. Recién publicada otra versión, el sitio puede contestar un rato con archivos de la anterior: esos no se guardan, porque la
+ * página quedaría siendo la vieja y "Actualizar" (app.js) no encontraría nada nuevo que bajar.
+ */
+function traerTodo(modo) {
+  return Promise.all(ARCHIVOS.map(function (a) { return traer(a, modo); })).then(function (l) {
+    return l[ARCHIVOS.indexOf('./app.js')].clone().text().then(function (t) {
+      var de = +(t.match(/VERSION_APP = (\d+)/) || [0, 0])[1]; // sin número: es de antes de la 23, o contestó otra cosa (una red wifi que pide ingresar)
+      if (de < +CACHE.match(/\d+$/)[0]) throw new Error('El sitio contestó con la versión ' + de);
+      return l;
+    });
+  });
+}
 function guardar(l) { return caches.open(CACHE).then(function (c) { return Promise.all(l.map(function (r, i) { return c.put(ARCHIVOS[i], r); })); }); }
 
 self.addEventListener('install', function (e) {
