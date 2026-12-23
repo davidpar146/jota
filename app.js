@@ -1,7 +1,7 @@
 /* JOTA · arranque, ingreso, encabezado, rutas y campana de avisos. */
 (function () {
   'use strict';
-  var VERSION_APP = 25; // el mismo número de CACHE en sw.js y de data-app-version en index.html: una prueba revisa que coincidan
+  var VERSION_APP = 26; // el mismo número de CACHE en sw.js y de data-app-version en index.html: una prueba revisa que coincidan
   /*
    * La página es lo primero que se lee, y este archivo lo último. Si no son de la misma versión, la nueva terminó de bajar justo en medio y quedaron
    * mezcladas: alguna pantalla no abriría, y sin aviso. Se abre otra vez, ya completa. Una sola vez: si sigue igual, o no se puede anotar, se deja así.

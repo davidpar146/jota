@@ -3,7 +3,7 @@
  * Estrategia: la app es una sola pieza. Al abrirla se le pregunta al sitio por todos los archivos a la vez; si llegan todos, se cambia la copia completa,
  * y si falta uno o el internet está muy lento, se abre la copia anterior completa (y app.js avisa que ya hay otra). Así nunca quedan la página nueva y los programas viejos.
  * Siempre se le pregunta al sitio si cada archivo cambió: GitHub deja que el navegador los guarde 10 minutos. */
-var CACHE = 'jota_static_v25'; // el mismo número de VERSION_APP en app.js y de data-app-version en index.html
+var CACHE = 'jota_static_v26'; // el mismo número de VERSION_APP en app.js y de data-app-version en index.html
 var ARCHIVOS = ['./', './index.html', './styles.css', './config.js', './util.js', './xlsx.js', './mock.js', './api.js', './scanner.js', './menu.js', './screens.js', './app.js',
   './modulos/ui.js', './modulos/cobros.js', './modulos/documentos.js', './modulos/clientes.js', './modulos/precios.js', './modulos/ventas.js', './modulos/cartera.js', './modulos/consignacion.js', './modulos/equipos.js', './modulos/conteo.js', './modulos/compras.js', './modulos/bancos.js', './modulos/gastos.js', './modulos/plan.js', './modulos/resumen.js', './modulos/inicio.js', './modulos/control.js', './modulos/cargar.js', './modulos/revisar.js', './modulos/ayuda.js',
   './sw.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];

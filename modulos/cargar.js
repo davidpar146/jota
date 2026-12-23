@@ -183,14 +183,15 @@
       U.vaciar(res); U.vaciar(msg).appendChild(U.aviso('info', 'Leyendo ' + f.name + '…'));
       btnArchivo.disabled = true;
       ctx.versionVieja().then(function (si) { // la de antes no conoce las hojas nuevas: diría que el archivo está malo
-        if (si) throw new Error('Esta página es de la versión anterior de JOTA y puede no leer bien este archivo. Toque Actualizar, arriba, y elíjalo otra vez.');
-        return XLSX_JOTA.leer(f);
+        if (!si) return XLSX_JOTA.leer(f);
+        if (mio === turno) { U.vaciar(msg); ctx.avisar('error', 'Esta página es de la versión anterior de JOTA y puede no leer bien este archivo. Toque Actualizar y elíjalo otra vez.'); } // arriba, junto al botón: aquí abajo no se alcanza a ver en el celular
       }).then(function (libro) {
+        if (!libro) return null;
         var d = interpretar(libro);
         if (!d.leidas.length) throw new Error('El archivo "' + f.name + '" no tiene las hojas de la plantilla (Cuentas, Clientes, Facturas…). Mire que haya escogido el que es y elíjalo otra vez.');
         if (!Object.keys(d.hojas).length) throw new Error('El archivo no trae nada escrito todavía. Llene las celdas que cambiaron y súbalo de nuevo.');
         return API.llamar('cargarDatos', { hojas: d.hojas, originales: d.originales }).then(function (r) { if (mio === turno) mostrar(f.name, d, r); });
-      }).catch(function (e) { if (mio === turno) U.vaciar(msg).appendChild(U.aviso('error', e.message)); }).then(function () { btnArchivo.disabled = false; });
+      }).catch(function (e) { if (mio === turno) { U.vaciar(msg).appendChild(U.aviso('error', e.message)); msg.scrollIntoView({ block: 'nearest' }); } }).then(function () { btnArchivo.disabled = false; });
     }
 
     function mostrar(nombre, d, r) {

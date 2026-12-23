@@ -78,7 +78,8 @@ module.exports = async ({ assert, foto }) => {
     const b = await r.persona({ sinEntrar: true }), q = b.page, subir = () => q.setInputFiles('input[type=file]', { name: 'datos.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('no es un Excel') });
     publicada = ESTA; q.setDefaultTimeout(12000); await sitio(b.cx); await q.goto(r.url); await b.entrar('admin'); await b.ir('control/cargar');
     await subir(); await q.locator('main .aviso.error').waitFor(); assert.doesNotMatch(await q.locator('main .aviso.error').innerText(), /versión anterior/); assert.equal(await q.locator('[data-version]').count(), 0);
-    publicada = ESTA + 1; await subir(); await q.getByText('Esta página es de la versión anterior de JOTA').waitFor(); assert.deepEqual([await q.locator('[data-version]').count(), r.veces('cargarDatos')], [1, 0]); await foto(b, 'excel');
+    publicada = ESTA + 1; await q.setViewportSize({ width: 375, height: 553 }); await subir(); await q.getByText('Esta página es de la versión anterior de JOTA').waitFor(); await q.waitForTimeout(200); assert.deepEqual([await q.locator('[data-version]').count(), r.veces('cargarDatos')], [1, 0]);
+    assert.ok(await q.evaluate(() => ['[data-version] button', 'main .aviso.error'].every((x) => { const c = document.querySelector(x).getBoundingClientRect(); return c.top >= 0 && c.bottom <= innerHeight; })), 'en un celular pequeño se ven los dos: qué pasa y el botón'); await foto(b, 'excel'); await q.setViewportSize({ width: 1280, height: 900 });
 
     // cerró la ventana sin esperar a que guardara y tocó Actualizar: primero termina. Si no quedó, vuelve la ventana con lo escrito, y nada la tapa ni la borra
     const w = q.locator('dialog[open]').last(), guardando = async (falla) => {
