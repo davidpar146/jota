@@ -1,6 +1,16 @@
 /* JOTA · arranque, ingreso, encabezado, rutas y campana de avisos. */
 (function () {
   'use strict';
+  var VERSION_APP = 24; // el mismo número de CACHE en sw.js y de data-app-version en index.html: una prueba revisa que coincidan
+  /*
+   * La página es lo primero que se lee, y este archivo lo último. Si no son de la misma versión, la nueva terminó de bajar justo en medio y quedaron
+   * mezcladas: alguna pantalla no abriría, y sin aviso. Se abre otra vez, ya completa. Una sola vez: si sigue igual, o no se puede anotar, se deja así.
+   */
+  if (+document.documentElement.getAttribute('data-app-version') === VERSION_APP) U.store.del('mezclada');
+  else if (!U.store.get('mezclada')) {
+    U.store.set('mezclada', 1);
+    if (U.store.get('mezclada')) { location.reload(); return; }
+  }
   var h = U.h;
   var CFG = window.JOTA_CONFIG || {};
   var app = document.getElementById('app');
@@ -354,7 +364,6 @@
    * Esta página puede ser de una versión anterior a la publicada: quedó abierta desde ayer, o el internet estaba lento al abrirla y salió la copia de la vez
    * pasada (ver sw.js). Se mira apenas abre, al volver a ella, de vez en cuando y antes de leer un Excel.
    */
-  var VERSION_APP = 23; // la misma de CACHE en sw.js: una prueba revisa que coincidan
   var hayVersion = false, revisada = 0, REVISAR_MS = 300000;
   /** Promesa: true si ya se publicó una más nueva que esta (y queda dicho arriba). Si no se alcanza a saber, false. */
   function revisarVersion() {

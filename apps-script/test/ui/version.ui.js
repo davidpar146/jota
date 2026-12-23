@@ -18,18 +18,18 @@ module.exports = async ({ assert, foto }) => {
   const abiertas = [], carpetas = [];
   const nueva = async (o) => { const r = await red(o); abiertas.push(r); return r; };
   try {
-    await Promise.all([avisa(), copiaVieja(), bajoSola()]);
+    await Promise.all([avisa(), copiaVieja(), bajoSola(), mezclada(), sigueMezclada()]);
     abiertas.forEach((r) => assert.deepEqual(r.errores(), [], 'errores en el navegador'));
   } finally { for (const r of abiertas) await r.cerrar().catch(() => {}); carpetas.forEach((d) => fs.rmSync(d, { recursive: true, force: true })); }
 
-  /** Con el sw.js de verdad y la versión de hoy ya guardada en el navegador. publicar(n): deja en el sitio la versión n, que en Ayuda dice cuál es. */
+  /** Con el sw.js de verdad y la versión de hoy ya guardada en el navegador. publicar(n): deja en el sitio la versión n, que en Ayuda dice cuál es. Con espera, su página pide app.js a los tantos ms. */
   async function conCopia(o) {
     const r = await nueva({ sw: true }), a = await r.persona(o), p = a.page, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jota-')); carpetas.push(dir); p.setDefaultTimeout(20000);
     fs.cpSync(RAIZ, dir, { recursive: true, filter: (f) => !/[\\/](\.git|test|docs|vendor)$/.test(f) });
     const escribir = (f, cambios) => fs.writeFileSync(path.join(dir, f), cambios.reduce((t, [x, y]) => { assert.equal(t.split(x).length, 2, f + ': ' + x); return t.replace(x, y); }, leer(f)));
     const t = {
       r, a, p, aviso: p.locator('[data-version]'), ventana: p.locator('dialog[open]'), actualizar: () => t.aviso.getByRole('button', { name: 'Actualizar' }).click(),
-      publicar: (n) => { escribir('sw.js', [['jota_static_v' + ESTA, 'jota_static_v' + n]]); escribir('app.js', [['VERSION_APP = ' + ESTA, 'VERSION_APP = ' + n], [AYUDA, 'Esta es la versión ' + n]]); r.publicar(dir); },
+      publicar: (n, espera) => { escribir('index.html', [['data-app-version="' + ESTA + '"', 'data-app-version="' + n + '"'], ['<script src="app.js"></script>', espera ? "<script>setTimeout(function () { document.body.appendChild(document.createElement('script')).src = 'app.js'; }, " + espera + ');</script>' : '<script src="app.js"></script>']]); escribir('sw.js', [['jota_static_v' + ESTA, 'jota_static_v' + n]]); escribir('app.js', [['VERSION_APP = ' + ESTA, 'VERSION_APP = ' + n], [AYUDA, 'Esta es la versión ' + n]]); r.publicar(dir); },
       /** Está en Ayuda y es la versión n. */
       es: (n) => p.locator('.subtitulo', { hasText: n === ESTA ? AYUDA : 'Esta es la versión ' + n }).waitFor(),
       /** Espera a que la única copia guardada sea la de la versión n, completa. */
@@ -93,6 +93,24 @@ module.exports = async ({ assert, foto }) => {
     await ventana.getByRole('button', { name: 'Seguir con la anterior' }).click(); assert.equal(await ventana.count(), 0); await t.es(ESTA); await t.actualizar(); await ventana.getByText('No se pudo bajar').waitFor();
     r.sinSitio = null; await ventana.getByRole('button', { name: 'Intentar de nuevo' }).click(); await ventana.getByText('Bajando la versión nueva').waitFor(); await foto(a, 'bajando');
     await t.es(ESTA + 1); await a.quieto(); assert.deepEqual([await t.aviso.count(), await t.p.evaluate(() => caches.keys())], [0, ['jota_static_v' + (ESTA + 1)]]);
+  }
+
+  /** Recargó, y la nueva terminó de bajar mientras la página abría: la página es la de antes, y de la mitad en adelante los programas son los nuevos. Se abre otra vez, completa. */
+  async function mezclada() {
+    const t = await conCopia({ rol: 'asistente' }), { r, p } = t, van = [], app = () => p.evaluate(() => document.documentElement.getAttribute('data-app-version'));
+    const baja = () => p.evaluate(async () => { const g = await navigator.serviceWorker.getRegistration(); await g.update(); return !!g.installing; });
+    t.publicar(ESTA + 1, 2500); await p.reload(); await baja(); await t.guardada(ESTA + 1); await t.es(ESTA + 1);
+    t.publicar(ESTA + 2); r.demora = lento; assert.equal(await baja(), true); p.on('framenavigated', () => van.push(1)); await p.reload(); await t.es(ESTA + 2);
+    assert.deepEqual([van.length, await app(), await t.aviso.count()], [2, String(ESTA + 2), 0]);
+  }
+  /** Si aun así sigue saliendo mezclada, no se queda recargando; y cuando ya sale bien, queda lista para la próxima. */
+  async function sigueMezclada() {
+    const r = await nueva(), a = await r.persona({ sinEntrar: true, rol: 'asistente' }), p = a.page; let van = 0, malas = 1; p.setDefaultTimeout(12000);
+    await p.route(r.url, async (x) => { const y = await x.fetch(); await x.fulfill({ response: y, body: (await y.text()).replace(/ data-app-version="\d+"/, van++ < malas ? '' : '$&') }); });
+    const abrir = async (n) => { malas = n; van = 0; await p.goto('about:blank'); await p.goto(r.url).catch(() => {}); await p.locator('[data-google], .btn-jota').first().waitFor(); await p.waitForTimeout(200); return van; }, anotado = () => p.evaluate(() => sessionStorage.getItem('jota_mezclada'));
+    assert.deepEqual([await abrir(1), await anotado()], [2, null]); await a.entrar('asistente'); await a.ir('inventario/general');
+    assert.deepEqual([await abrir(99), await abrir(99), await anotado()], [2, 1, '1'], 'si el sitio sigue así no se queda recargando'); await a.quieto(); assert.ok(await p.locator('.btn-jota').count());
+    assert.deepEqual([await abrir(0), await anotado(), await abrir(1)], [1, null, 2]);
   }
 
   /** La nueva bajó sola mientras la página seguía abierta: se abre aunque en ese momento no haya internet. Y si la sesión vence mientras baja, no recarga: se perdería lo que tenía a medio hacer. */
