@@ -104,7 +104,7 @@
         if (col < 0) { f.forEach(function (c, j) { if (clave(c) === 'su respuesta') col = j; }); return; }
         if (lleno(f[col]) && lleno(f[0])) cuales.push(f[0]);
       });
-      if (cuales.length) problemas.push('La app no lee lo que contestó en la hoja "' + x.nombre + '" (' + (cuales.length === 1 ? 'pregunta ' : 'preguntas ') + cuales.join(', ') + '). Antes de guardar, haga ese cambio donde dice "Dónde se cambia", o envíe el archivo para que se lo corrijan.');
+      if (cuales.length) problemas.push('La app no lee lo que contestó en la hoja "' + x.nombre + '" (' + (cuales.length === 1 ? 'pregunta ' : 'preguntas ') + cuales.join(', ') + '): escribirlo ahí no cambia nada. Lo demás sí lo puede guardar, y eso se corrige después en la app, como dice esa misma hoja.');
     });
     libro.forEach(function (x) {
       if (leidas.length && usadas.indexOf(x) === -1 && SIN_DATOS.indexOf(deHoja(x.nombre)) === -1) problemas.push('La hoja "' + x.nombre + '" no es de la plantilla y no se carga. Si le cambió el nombre, póngale el que tenía.');

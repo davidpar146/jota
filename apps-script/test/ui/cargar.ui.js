@@ -123,7 +123,7 @@ module.exports = async ({ abrir, assert, foto }) => {
   // contestar en la hoja de las preguntas no cambia nada: se dice cuáles contestó
   const preguntas = [['Por confirmar con usted'], [null], ['#', 'Pregunta', 'Su respuesta'], ['Antes de subir'], [1, '¿Ya pagó?', 'Sí, en efectivo'], [2, '¿Qué día?', ' '], [4, '¿Cuántos?', 3]];
   await subir(await conCambios([['Mi negocio', 'Días de plazo a crédito', 'Escriba aquí', 25]], [], { otra: 'Por confirmar', filas: preguntas }));
-  assert.match(await p.locator('main .card .mensajes').innerText(), /^\s*\S*\s*La app no lee lo que contestó en la hoja "Por confirmar" \(preguntas 1, 4\)\. Antes de guardar, haga ese cambio donde dice "Dónde se cambia", o envíe el archivo para que se lo corrijan\.\s*$/);
+  assert.match(await p.locator('main .card .mensajes').innerText(), /^\s*\S*\s*La app no lee lo que contestó en la hoja "Por confirmar" \(preguntas 1, 4\): escribirlo ahí no cambia nada\. Lo demás sí lo puede guardar, y eso se corrige después en la app, como dice esa misma hoja\.\s*$/);
   assert.equal(await p.locator('[data-guardar-carga]').count(), 1, 'y deja guardar lo demás');
 
   // archivos que no sirven
