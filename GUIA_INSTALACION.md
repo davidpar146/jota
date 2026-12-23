@@ -17,8 +17,8 @@ Celular o computador (la app)  ──►  Servidor (Apps Script, corre con su cu
 Hágalo cada vez que le entreguemos un `JOTA_servidor.gs` nuevo, o cuando la app muestre el aviso "Falta actualizar el servidor de Google" o "Hay una versión nueva del servidor de Google". Tarda unos 3 minutos y se hace en un computador.
 
 1. Abra la hoja **JOTA_DB** con la cuenta de Google dueña de la hoja y vaya a **Extensiones → Apps Script**.
-2. A la izquierda abra **Código.gs**. Haga clic en el texto, presione **Ctrl + A** y luego **Suprimir**, para dejarlo vacío.
-3. Copie el código nuevo **completo** y péguelo ahí. Está en el archivo `JOTA_servidor.gs` que le entregamos o, más fácil, en la app: entre como administrador, en el aviso amarillo toque **Ver los pasos** y luego **Copiar el código nuevo**. Guarde con **Ctrl + S**.
+2. A la izquierda abra **Código.gs**. Haga clic en el texto, presione **Ctrl + A** (en un Mac, **Cmd + A**) y luego la tecla de borrar, para dejarlo vacío.
+3. Copie el código nuevo **completo** y péguelo ahí. Está en el archivo `JOTA_servidor.gs` que le entregamos o, más fácil, en la app: entre como administrador, en el aviso amarillo toque **Ver los pasos** y luego **Copiar el código nuevo**. Guarde con **Ctrl + S** (en un Mac, **Cmd + S**).
 4. Arriba a la derecha: **Implementar → Gestionar implementaciones** (en algunas cuentas dice *Administrar*).
 5. Pulse el **lápiz**. En **Versión** elija **Nueva versión** y pulse **Implementar**.
 6. Abra la app y entre (si tenía abiertos los pasos, toque **Ya lo publiqué**: la app comprueba que quedó). La primera vez puede tardar cerca de un minuto: guarda una copia de seguridad en la carpeta `JOTA_RESPALDOS` y agrega a la hoja las columnas nuevas. No borra nada.
@@ -100,7 +100,7 @@ La primera vez que use la cámara, el navegador pide permiso: **Permitir**.
 
 | Lo que ve | Qué hacer |
 |---|---|
-| "Hay una versión nueva de JOTA" o "Esta página es de la versión anterior de JOTA" | Toque **Actualizar** y espere a que se abra sola. En un computador también sirve Ctrl + F5 |
+| "Hay una versión nueva de JOTA" o "Esta página es de la versión anterior de JOTA" | Toque **Actualizar** y espere a que se abra sola. En un computador también sirve Ctrl + F5 (en un Mac: Cmd + Option + R en Safari, Cmd + Shift + R en Chrome) |
 | "Falta actualizar el servidor de Google" o "Esta función necesita la versión nueva del servidor" | Haga la parte A. Casi siempre falta el paso 5 (Nueva versión) |
 | "No se pudo abrir el archivo" al abrir Apps Script o al implementar | Hay varias cuentas de Google abiertas. Use una ventana de incógnito e ingrese solo con la cuenta dueña de la hoja |
 | "Error 400: origin_mismatch" al entrar | Revise el origen autorizado (parte C, paso 3) y espere 5 minutos |

@@ -14,6 +14,13 @@ const ESTA = +leer('app.js').match(/VERSION_APP = (\d+)/)[1];
 const AYUDA = 'Cómo se hace cada cosa, en pocos pasos';
 const lento = (x) => (x === '/menu.js' ? 4600 : 0); // uno solo que se demore más de lo que espera sw.js: sale la copia de la vez pasada
 
+/** Va en la página en lugar de app.js. Con sessionStorage.esperar lo pide apenas la única copia guardada es la de la versión n: justo cuando terminó de bajar. */
+function enMedio(n) {
+  function pedir() { document.body.appendChild(document.createElement('script')).src = 'app.js'; }
+  if (!sessionStorage.esperar) { pedir(); return; }
+  var reloj = setInterval(function () { caches.keys().then(function (l) { if (reloj && l.join() === 'jota_static_v' + n) { clearInterval(reloj); reloj = 0; pedir(); } }); }, 100);
+}
+
 module.exports = async ({ assert, foto }) => {
   const abiertas = [], carpetas = [];
   const nueva = async (o) => { const r = await red(o); abiertas.push(r); return r; };
@@ -22,14 +29,14 @@ module.exports = async ({ assert, foto }) => {
     abiertas.forEach((r) => assert.deepEqual(r.errores(), [], 'errores en el navegador'));
   } finally { for (const r of abiertas) await r.cerrar().catch(() => {}); carpetas.forEach((d) => fs.rmSync(d, { recursive: true, force: true })); }
 
-  /** Con el sw.js de verdad y la versión de hoy ya guardada en el navegador. publicar(n): deja en el sitio la versión n, que en Ayuda dice cuál es. Con espera, su página pide app.js a los tantos ms. */
+  /** Con el sw.js de verdad y la versión de hoy ya guardada en el navegador. publicar(n): deja en el sitio la versión n, que en Ayuda dice cuál es. Con lenta, su página puede esperar a que baje la que sigue (ver enMedio). */
   async function conCopia(o) {
     const r = await nueva({ sw: true }), a = await r.persona(o), p = a.page, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jota-')); carpetas.push(dir); p.setDefaultTimeout(20000);
     fs.cpSync(RAIZ, dir, { recursive: true, filter: (f) => !/[\\/](\.git|test|docs|vendor)$/.test(f) });
     const escribir = (f, cambios) => fs.writeFileSync(path.join(dir, f), cambios.reduce((t, [x, y]) => { assert.equal(t.split(x).length, 2, f + ': ' + x); return t.replace(x, y); }, leer(f)));
     const t = {
       r, a, p, aviso: p.locator('[data-version]'), ventana: p.locator('dialog[open]'), actualizar: () => t.aviso.getByRole('button', { name: 'Actualizar' }).click(),
-      publicar: (n, espera) => { escribir('index.html', [['data-app-version="' + ESTA + '"', 'data-app-version="' + n + '"'], ['<script src="app.js"></script>', espera ? "<script>setTimeout(function () { document.body.appendChild(document.createElement('script')).src = 'app.js'; }, " + espera + ');</script>' : '<script src="app.js"></script>']]); escribir('sw.js', [['jota_static_v' + ESTA, 'jota_static_v' + n]]); escribir('app.js', [['VERSION_APP = ' + ESTA, 'VERSION_APP = ' + n], [AYUDA, 'Esta es la versión ' + n]]); r.publicar(dir); },
+      publicar: (n, lenta) => { escribir('index.html', [['data-app-version="' + ESTA + '"', 'data-app-version="' + n + '"'], ['<script src="app.js"></script>', lenta ? '<script>(' + enMedio + ')(' + (n + 1) + ');</script>' : '<script src="app.js"></script>']]); escribir('sw.js', [['jota_static_v' + ESTA, 'jota_static_v' + n]]); escribir('app.js', [['VERSION_APP = ' + ESTA, 'VERSION_APP = ' + n], [AYUDA, 'Esta es la versión ' + n]]); r.publicar(dir); },
       /** Está en Ayuda y es la versión n. */
       es: (n) => p.locator('.subtitulo', { hasText: n === ESTA ? AYUDA : 'Esta es la versión ' + n }).waitFor(),
       /** Espera a que la única copia guardada sea la de la versión n, completa. */
@@ -89,8 +96,11 @@ module.exports = async ({ assert, foto }) => {
   async function copiaVieja() {
     const t = await conCopia({ rol: 'asistente', movil: true }), { r, a, ventana } = t;
     t.publicar(ESTA + 1); r.demora = lento; await t.p.reload(); await t.es(ESTA); await t.aviso.waitFor(); await foto(a, 'copia-vieja');
-    r.sinSitio = (x) => x === '/menu.js'; await t.actualizar(); await ventana.getByText('No se pudo bajar la versión nueva').waitFor(); await foto(a, 'no-bajo');
-    await ventana.getByRole('button', { name: 'Seguir con la anterior' }).click(); assert.equal(await ventana.count(), 0); await t.es(ESTA); await t.actualizar(); await ventana.getByText('No se pudo bajar').waitFor();
+    r.sinSitio = (x) => x === '/menu.js'; await t.actualizar(); await ventana.getByText('No se pudo bajar la versión nueva').waitFor(); await ventana.getByText('oprima Ctrl + F5.').waitFor(); await foto(a, 'no-bajo');
+    for (const [nav, teclas] of [['Chrome/143.0 Safari/537.36', 'Cmd + Shift + R'], ['Version/26.0 Safari/605.1.15', 'Cmd + Option + R']]) { // en un Mac las teclas son otras
+      await ventana.getByRole('button', { name: 'Seguir con la anterior' }).click(); assert.equal(await ventana.count(), 0); await t.es(ESTA); await t.p.evaluate((n) => Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ' + n }), nav);
+      await t.actualizar(); await ventana.getByText('oprima ' + teclas + '.').waitFor();
+    }
     r.sinSitio = null; await ventana.getByRole('button', { name: 'Intentar de nuevo' }).click(); await ventana.getByText('Bajando la versión nueva').waitFor(); await foto(a, 'bajando');
     await t.es(ESTA + 1); await a.quieto(); assert.deepEqual([await t.aviso.count(), await t.p.evaluate(() => caches.keys())], [0, ['jota_static_v' + (ESTA + 1)]]);
   }
@@ -99,7 +109,7 @@ module.exports = async ({ assert, foto }) => {
   async function mezclada() {
     const t = await conCopia({ rol: 'asistente' }), { r, p } = t, van = [], app = () => p.evaluate(() => document.documentElement.getAttribute('data-app-version'));
     const baja = () => p.evaluate(async () => { const g = await navigator.serviceWorker.getRegistration(); await g.update(); return !!g.installing; });
-    t.publicar(ESTA + 1, 2500); await p.reload(); await baja(); await t.guardada(ESTA + 1); await t.es(ESTA + 1);
+    t.publicar(ESTA + 1, true); await p.reload(); await baja(); await t.guardada(ESTA + 1); await t.es(ESTA + 1); await p.evaluate(() => { sessionStorage.esperar = 1; });
     t.publicar(ESTA + 2); r.demora = lento; assert.equal(await baja(), true); p.on('framenavigated', () => van.push(1)); await p.reload(); await t.es(ESTA + 2);
     assert.deepEqual([van.length, await app(), await t.aviso.count()], [2, String(ESTA + 2), 0]);
   }

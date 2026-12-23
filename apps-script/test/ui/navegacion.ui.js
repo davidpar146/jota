@@ -47,7 +47,9 @@ module.exports = async ({ abrir, assert, foto }) => {
     await viejo(p);
     await t.ir('inventario/general');
     await p.getByText('Falta actualizar el servidor de Google').waitFor();
-    await p.locator('[data-actualizar]').click();
+    await p.locator('[data-actualizar]').click(); await ventana(p).getByText('Ctrl + A').waitFor(); await ventana(p).locator('.dlg-cab button').click(); await p.waitForTimeout(450);
+    await p.evaluate(() => Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' })); // en un Mac las teclas son otras
+    await p.locator('[data-actualizar]').click(); assert.match(await ventana(p).innerText(), /Cmd \+ A[\s\S]+Cmd \+ V[\s\S]+Cmd \+ S/);
     await ventana(p).getByRole('button', { name: 'Copiar el código nuevo' }).click();
     await ventana(p).getByText('Copiado: ya lo puede pegar.').waitFor();
     assert.match(await p.evaluate(() => window.copiado), /function doPost\([\s\S]+VERSION_API = |VERSION_API = [\s\S]+function doPost\(/, 'es el archivo completo');

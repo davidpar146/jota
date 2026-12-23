@@ -1,7 +1,7 @@
 /* JOTA · arranque, ingreso, encabezado, rutas y campana de avisos. */
 (function () {
   'use strict';
-  var VERSION_APP = 24; // el mismo número de CACHE en sw.js y de data-app-version en index.html: una prueba revisa que coincidan
+  var VERSION_APP = 25; // el mismo número de CACHE en sw.js y de data-app-version en index.html: una prueba revisa que coincidan
   /*
    * La página es lo primero que se lee, y este archivo lo último. Si no son de la misma versión, la nueva terminó de bajar justo en medio y quedaron
    * mezcladas: alguna pantalla no abriría, y sin aviso. Se abre otra vez, ya completa. Una sola vez: si sigue igual, o no se puede anotar, se deja así.
@@ -405,6 +405,11 @@
       });
     });
   }
+  // En un Mac las teclas son otras: allá Ctrl + F5 no hace nada
+  function esMac() { return /Macintosh/.test(navigator.userAgent); }
+  function ctrl(letra) { return (esMac() ? 'Cmd + ' : 'Ctrl + ') + letra; }
+  /** Para abrir la página otra vez sin usar la copia guardada. */
+  function teclasRecargar() { return !esMac() ? 'Ctrl + F5' : /Chrome|Firefox/.test(navigator.userAgent) ? 'Cmd + Shift + R' : 'Cmd + Option + R'; }
   function actualizar() {
     // si no alcanzara a quedar, el mensaje o la ventana con lo que escribió saldrían detrás de esta, y al recargar se perderían
     if (UI.guardando()) { vista.avisar('adv', 'Todavía se está guardando lo que estaba haciendo. Apenas termine, toque Actualizar otra vez.'); return; }
@@ -417,7 +422,7 @@
     function bajar() {
       decir('info', 'Bajando la versión nueva… Con el internet lento puede tardar un minuto. Apenas termine, se abre sola.');
       var demorada = setTimeout(function () { // el navegador puede quedarse esperando al sitio sin decir nada: que se sepa qué más hacer
-        decir('adv', 'Todavía no termina de bajar. Si espera, se abre sola apenas termine. Si el internet está bien y sigue igual: en un computador oprima Ctrl + F5; en el celular, cierre la app y ábrala otra vez.');
+        decir('adv', 'Todavía no termina de bajar. Si espera, se abre sola apenas termine. Si el internet está bien y sigue igual: en un computador oprima ' + teclasRecargar() + '; en el celular, cierre la app y ábrala otra vez.');
       }, 60000);
       bajarVersion().then(function () {
         clearTimeout(demorada);
@@ -426,7 +431,7 @@
         siPuedeSalir(function () { location.reload(); });
       }, function () {
         clearTimeout(demorada);
-        decir('error', 'No se pudo bajar la versión nueva. Revise el internet e intente de nuevo. Si sigue igual y está en un computador, oprima Ctrl + F5.');
+        decir('error', 'No se pudo bajar la versión nueva. Revise el internet e intente de nuevo. Si sigue igual y está en un computador, oprima ' + teclasRecargar() + '.');
       });
     }
     bajar();
@@ -455,8 +460,8 @@
       .then(function (t) { codigo = t; copiar.disabled = false; }).catch(function () { dice.textContent = 'No se pudo traer el código. Revise el internet y abra otra vez estos pasos.'; });
     m.cuerpo.appendChild(h('ol', { class: 'pasos' },
       h('li', null, 'En un computador, abra la hoja JOTA_DB con la cuenta dueña y entre a Extensiones › Apps Script.'),
-      h('li', null, 'Abra Código.gs, haga clic en el texto y bórrelo todo: Ctrl + A y luego Suprimir.'),
-      h('li', null, 'Copie el código nuevo, péguelo ahí (Ctrl + V) y guarde (Ctrl + S).', h('div', { class: 'pasos-copiar' }, copiar, dice)),
+      h('li', null, 'Abra Código.gs, haga clic en el texto y bórrelo todo: ' + ctrl('A') + ' y luego la tecla de borrar.'),
+      h('li', null, 'Copie el código nuevo, péguelo ahí (' + ctrl('V') + ') y guarde (' + ctrl('S') + ').', h('div', { class: 'pasos-copiar' }, copiar, dice)),
       h('li', null, 'Arriba a la derecha: Implementar › Gestionar implementaciones › lápiz. En "Versión" elija "Nueva versión" y toque Implementar.'),
       h('li', null, 'Vuelva aquí y toque "Ya lo publiqué". La primera vez guarda una copia de seguridad y puede tardar cerca de un minuto.')));
     m.cuerpo.appendChild(msg);
