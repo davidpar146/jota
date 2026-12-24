@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15191F">
+<meta name="robots" content="noindex">
+<title>JOTA · Poner al día</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: #F4F5F7; color: #15191F; font: 16px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { width: 100%; max-width: 440px; padding: 28px 24px; background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 14px; text-align: center; }
+  h1 { margin: 12px 0 6px; font-size: 20px; line-height: 1.3; }
+  p { margin: 0; color: #3A414C; }
+  .barra { height: 6px; margin: 20px 0 0; border-radius: 3px; background: #E8F0FB; overflow: hidden; }
+  .barra i { display: block; width: 35%; height: 100%; border-radius: 3px; background: #1F4E8C; animation: va 1.4s ease-in-out infinite alternate; }
+  @keyframes va { from { transform: translateX(0); } to { transform: translateX(186%); } }
+  @media (prefers-reduced-motion: reduce) { .barra i { animation: none; } }
+  .acciones { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
+  button, .acciones a { display: block; min-height: 48px; padding: 11px 16px; border: 1px solid #D5D9E0; border-radius: 10px; background: #FFFFFF; color: #15191F; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+  button { background: #1F4E8C; border-color: #1F4E8C; color: #FFFFFF; }
+  :focus-visible { outline: 3px solid #7AA7E0; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <img src="icons/icon.svg" width="56" height="56" alt="">
+  <h1 id="titulo">Poniendo al día JOTA</h1>
+  <p id="dice" role="status">Apenas termine, se abre sola. Con el internet lento puede tardar un minuto.</p>
+  <div class="barra" id="barra"><i></i></div>
+  <div class="acciones" id="acciones" hidden>
+    <button type="button" id="otra">Intentar de nuevo</button>
+    <a href="./" id="asi">Abrir JOTA sin actualizar</a>
+  </div>
+  <noscript>Esta página necesita JavaScript activado.</noscript>
+</main>
+<script>
+/*
+ * Pone al día JOTA en este equipo y la abre. Para cuando el navegador sigue mostrando una versión tan anterior que no sabe avisar que ya hay otra (las de antes de la 23).
+ * No va en ARCHIVOS de sw.js, a propósito: todos los sw.js que se han publicado mandan directo al sitio lo que no conocen, así que esta página nunca sale de la copia vieja.
+ * Lo que venga después de # es la pantalla que queda abierta: actualizar.html#control/cargar
+ */
+(function () {
+  'use strict';
+  var ESPERA_MS = 20000, INTENTOS = 4, LIMITE_MS = 180000;
+  var turno = 0, sw = navigator.serviceWorker;
+  function ver(id) { return document.getElementById(id); }
+  function pausa(ms) { return new Promise(function (listo) { setTimeout(listo, ms); }); }
+  /** p, o un error si el sitio se queda sin contestar. */
+  function conLimite(p, ms) { return Promise.race([p, pausa(ms).then(function () { throw new Error('se demoró'); })]); }
+
+  /** Los números de las copias de JOTA guardadas en este navegador. El dominio lo comparten otras apps: las de ellas no se miran ni se tocan. */
+  function guardadas() {
+    return caches.keys().then(function (l) { return l.filter(function (k) { return /^jota_static_v\d+$/.test(k); }).map(function (k) { return +k.match(/\d+$/)[0]; }); });
+  }
+  function publicada() {
+    return conLimite(fetch('./sw.js?publicado', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }), ESPERA_MS).then(function (t) {
+      var n = +(t.match(/CACHE = 'jota_static_v(\d+)'/) || [])[1];
+      if (!n) throw new Error('el sitio no contestó');
+      return n;
+    });
+  }
+  /** Promesa: en este equipo ya está la copia publicada, y no queda ninguna anterior. La nueva la baja su propio sw.js, completa o nada. */
+  function ponerAlDia() {
+    if (!sw || !window.caches) return Promise.resolve(); // este navegador no guarda copia: siempre abre la del sitio
+    return sw.getRegistration('./').then(function (reg) {
+      if (!reg) return null; // aquí nunca se había abierto
+      return publicada().then(function (n) {
+        var pedidas = 0, fin = Date.now() + LIMITE_MS;
+        function mirar() {
+          return guardadas().then(function (l) {
+            if (Date.now() > fin) throw new Error('se demoró');
+            if (reg.installing || reg.waiting) return pausa(300).then(mirar); // está bajando, o cambiando la una por la otra
+            if (!l.length || Math.max.apply(null, l) >= n) // si la de antes quedó junto a la nueva, seguiría saliendo ella: se busca en la primera que se guardó
+              return Promise.all(l.filter(function (v) { return v < n; }).map(function (v) { return caches.delete('jota_static_v' + v); }));
+            if (pedidas++ >= INTENTOS) throw new Error('no bajó completa');
+            return conLimite(reg.update(), ESPERA_MS).catch(function () { /* se intenta otra vez */ }).then(function () { return pausa(pedidas > 1 ? 2500 : 300); }).then(mirar);
+          });
+        }
+        return mirar();
+      });
+    });
+  }
+
+  function empezar() {
+    var mio = ++turno;
+    function decir(titulo, texto, fallo) { ver('titulo').textContent = titulo; ver('dice').textContent = texto; ver('barra').hidden = !!fallo; ver('acciones').hidden = !fallo; }
+    decir('Poniendo al día JOTA', 'Apenas termine, se abre sola. Con el internet lento puede tardar un minuto.');
+    var demora = setTimeout(function () { if (mio === turno) decir('Poniendo al día JOTA', 'Todavía está bajando. No cierre esta página: JOTA se abre sola apenas termine.'); }, 45000);
+    ponerAlDia().then(function () { clearTimeout(demora); if (mio === turno) location.replace('./' + location.hash); }, function () {
+      clearTimeout(demora);
+      if (mio === turno) decir('No se pudo poner al día', 'Revise el internet de este equipo y toque Intentar de nuevo.', true);
+    });
+  }
+  ver('asi').href = './' + location.hash;
+  ver('otra').addEventListener('click', empezar);
+  empezar();
+})();
+</script>
+</body>
+</html>

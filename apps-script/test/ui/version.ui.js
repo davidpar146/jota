@@ -25,7 +25,7 @@ module.exports = async ({ assert, foto }) => {
   const abiertas = [], carpetas = [];
   const nueva = async (o) => { const r = await red(o); abiertas.push(r); return r; };
   try {
-    await Promise.all([avisa(), copiaVieja(), bajoSola(), mezclada(), sigueMezclada()]);
+    await Promise.all([avisa(), copiaVieja(), bajoSola(), mezclada(), sigueMezclada(), enlace()]);
     abiertas.forEach((r) => assert.deepEqual(r.errores(), [], 'errores en el navegador'));
   } finally { for (const r of abiertas) await r.cerrar().catch(() => {}); carpetas.forEach((d) => fs.rmSync(d, { recursive: true, force: true })); }
 
@@ -133,5 +133,23 @@ module.exports = async ({ assert, foto }) => {
     await t.actualizar(); await a.vencer(); await a.api('listarBodegas').catch(() => {}); await p.locator('[data-google]').waitFor(); assert.equal(await ventana.count(), 0);
     await t.guardada(ESTA + 2); await a.entrar('asistente'); assert.deepEqual([await marcados(), await ventana.count(), await t.aviso.count()], [2, 0, 1]);
     await t.actualizar(); await ventana.getByRole('button', { name: 'Salir sin guardar' }).click(); await p.waitForFunction(() => !document.querySelector('main input:checked')); await a.ir('inicio/ayuda'); await t.es(ESTA + 2);
+  }
+
+  /** actualizar.html, el enlace para un equipo que sigue abriendo una versión que no sabe avisar: pone la nueva y abre la pantalla que diga el enlace, sin tocar la sesión ni lo de las otras apps del dominio. */
+  async function enlace() {
+    const t = await conCopia({ rol: 'asistente' }), { r, a, p } = t, abrir = () => p.goto(r.url + 'actualizar.html#inicio/ayuda'), copias = () => p.evaluate(async () => (await caches.keys()).sort());
+    await p.evaluate(async () => { await (await caches.open('ajena_static_v1')).put('./x', new Response('x')); localStorage.setItem('ajena_dato', 'x'); });
+    // el sitio no entrega completa la nueva: lo dice, y la de antes sigue ahí para abrirla
+    t.publicar(ESTA + 1); r.demora = lento; r.sinSitio = (x) => x === '/menu.js'; await abrir(); await p.getByText('Poniendo al día JOTA').waitFor(); assert.equal(await p.locator('#acciones').isVisible(), false); await foto(a, 'enlace-bajando');
+    await p.getByText('No se pudo poner al día').waitFor(); assert.deepEqual([await copias(), await p.locator('#asi').getAttribute('href'), await a.desborda()], [['ajena_static_v1', 'jota_static_v' + ESTA], './#inicio/ayuda', false]); await p.setViewportSize({ width: 390, height: 844 }); await foto(a, 'enlace-no-pudo');
+    // ya con internet, aunque lento: abre la nueva en esa pantalla, con la sesión que tenía
+    r.sinSitio = null; await p.getByRole('button', { name: 'Intentar de nuevo' }).click(); await t.es(ESTA + 1); await a.quieto();
+    assert.deepEqual([await copias(), await p.evaluate(() => localStorage.getItem('ajena_dato')), new URL(p.url()).pathname + new URL(p.url()).hash, await p.locator('[data-google]').count(), await t.aviso.count()], [['ajena_static_v1', 'jota_static_v' + (ESTA + 1)], 'x', '/#inicio/ayuda', 0, 0]);
+    // en un equipo que ya está al día pasa derecho; y en uno donde nunca se ha abierto llega al ingreso, y de ahí a esa pantalla
+    r.demora = null; await abrir(); await t.es(ESTA + 1); await p.waitForTimeout(300);
+    // si la copia de antes quedó guardada junto a la nueva, al abrir JOTA saldría ella: el enlace la borra
+    await p.evaluate(async (v) => { const x = await caches.open('jota_static_v' + v[1]), l = await Promise.all((await x.keys()).map(async (k) => [k.url, await (await x.match(k)).blob()])); await caches.delete('jota_static_v' + v[1]); for (const n of v) { const c = await caches.open('jota_static_v' + n); for (const [u, b] of l) await c.put(u, new Response(b, { headers: { 'Content-Type': b.type } })); } }, [ESTA, ESTA + 1]);
+    assert.equal((await copias()).length, 3); await abrir(); await t.es(ESTA + 1); assert.deepEqual(await copias(), ['ajena_static_v1', 'jota_static_v' + (ESTA + 1)]);
+    const b = await (await nueva()).persona({ sinEntrar: true, movil: true }), q = b.page; await q.goto(b.url + 'actualizar.html#inicio/ayuda'); await b.entrar('asistente'); await q.locator('.subtitulo', { hasText: AYUDA }).waitFor();
   }
 };

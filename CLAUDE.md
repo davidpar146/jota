@@ -25,5 +25,5 @@ App web (PWA, JavaScript sin framework ni compilación) + backend Google Apps Sc
 ## Antes de subir
 1. Las dos pruebas de arriba.
 2. Si cambió algún `.gs` o los datos de ejemplo: `./apps-script/armar_unico.sh` y `node apps-script/test/generar_demo.js` (regeneran el archivo único que el dueño pega en el editor y `demo-data.json`).
-3. Subir la versión de `CACHE` en `sw.js`, `VERSION_APP` en `app.js` y `data-app-version` en `index.html` (el mismo número: con él la app sabe si la página abierta ya no es la publicada o quedó mezclada) y agregar a `ARCHIVOS` cualquier archivo nuevo de la app.
+3. Subir la versión de `CACHE` en `sw.js`, `VERSION_APP` en `app.js` y `data-app-version` en `index.html` (el mismo número: con él la app sabe si la página abierta ya no es la publicada o quedó mezclada) y agregar a `ARCHIVOS` cualquier archivo nuevo de la app (menos `actualizar.html`, que debe salir siempre del sitio).
 4. Si cambió el servidor, el dueño debe pegar `dist/JOTA_servidor.gs` y publicar una versión nueva: la app avisa mientras falte (`VERSION_API` en `Config.gs` y `VERSION_SERVIDOR` en `api.js`).

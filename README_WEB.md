@@ -35,6 +35,7 @@ En `localhost` se puede probar con datos reales si existe `demo-data.local.json`
 | `xlsx.js` | Escribir y leer Excel |
 | `mock.js`, `simulador.js` | Modo demostración |
 | `sw.js` | Pide siempre la versión publicada y guarda una copia de los archivos para un corte breve de internet o cuando está muy lento; en ese caso `app.js` avisa y la actualiza. Nunca guarda datos |
+| `actualizar.html` | Enlace para un equipo que sigue abriendo una versión anterior: baja la publicada y abre la pantalla que diga el enlace (`actualizar.html#control/cargar`). No va en `ARCHIVOS` de `sw.js`: así nunca sale de la copia vieja |
 
 ## Reglas
 
