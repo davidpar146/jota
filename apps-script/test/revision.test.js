@@ -272,7 +272,7 @@ const DANOS = {
 test('cada daño hecho a mano en la hoja se dice con nombres y valores, y con qué hacer', () => {
   const m = limpio();
   const w = {};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', '..', 'menu.js'), 'utf8'), { window: w, U: {} });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', '..', 'menu.js'), 'utf8'), { window: w, U: {}, document: { addEventListener() { /* aquí solo se lee la lista */ } } });
   for (const [nombre, [danar, dice, arreglo, cuantos]] of Object.entries(DANOS)) {
     m.volver();
     danar(m);

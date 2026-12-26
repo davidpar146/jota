@@ -19,7 +19,6 @@ Lean esto antes de escribir código. Si algo no está aquí, se sigue `../02_arq
   - Las acciones del asistente quedan registradas, pero a él no le llega ningún aviso.
 - **Cartera y consignación de solo lectura**, con los semáforos. Abonos y ventas son de la fase 2.
 - **Respaldo diario** en una carpeta de Drive.
-- Las secciones de fases posteriores aparecen en el menú radial con la etiqueta "Próximamente".
 
 ## Pestañas y columnas
 
@@ -97,7 +96,7 @@ Prefijos de id: `EQ-` equipos, `BO-` bodegas, `TE-` terceros, `VE-` ventas, `AB-
   - `index.html`, `app.js`, `styles.css`, `manifest.webmanifest`, `sw.js` y `config.js` (`API_URL` y `OAUTH_CLIENT_ID`, vacíos por defecto).
   - Sin framework y sin paso de compilación.
   - **Modo demostración:** si `API_URL` está vacío, usa un backend simulado en memoria que respeta este contrato, con datos de `demo-data.json`, para probarla sin Google.
-  - Menú radial (anillo de secciones y anillo de opciones); el árbol de la maqueta se quitó a pedido del dueño.
+  - Menú radial: JOTA en el centro, las secciones alrededor y, afuera, las opciones de la sección abierta. Solo esa sección se llena de color; la pantalla actual va oscura, con «Está aquí». El árbol de la maqueta se quitó a pedido del dueño.
   - Escáner con `BarcodeDetector` si existe; si no, `@zxing/browser` desde jsDelivr. Siempre queda la opción de escribir el IMEI a mano o usar un lector USB o Bluetooth.
 - `app/carga/`: datos iniciales y guía (asistente C).
   - Script Python que convierte `../datos/*.csv` en `JOTA_DB_inicial.xlsx`, con una hoja por pestaña y los encabezados exactos. Se sube a Drive y se abre como hoja de Google.

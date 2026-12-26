@@ -187,42 +187,106 @@ dialog.dlg::backdrop { background: rgba(21,25,31,.45); }
 #gis-boton { display: flex; justify-content: center; min-height: 44px; }
 
 /* ---------- menú radial ---------- */
+/* Las medidas de la rueda (--sec, --letra…) las pone menu.js según el espacio; aquí van la forma y el color. --c: el color de la sección. */
 .radial-capa {
-  position: fixed; inset: 0; z-index: 50; background: #F4F5F7; overflow-y: auto;
-  display: flex; flex-direction: column; align-items: center; padding: 16px 12px 32px; gap: 12px;
+  position: fixed; inset: 0; z-index: 50; background: var(--fondo); overflow-x: hidden; overflow-y: auto;
+  color-scheme: only light; /* hay celulares que oscurecen las páginas por su cuenta: la pieza oscura de «Está aquí» se perdía en el fondo */
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
-.radial-cab { width: 100%; max-width: 1320px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.radial-cab span { font-size: 13px; color: var(--suave); }
-.radial-cab .btn { border-radius: 999px; }
-.radial-cuerpo { display: flex; flex-direction: column; align-items: center; width: 100%; }
-.radial { position: relative; width: min(600px, 94vw); aspect-ratio: 1 / 1; flex: none; }
-.radial .capa { position: absolute; border-radius: 50%; pointer-events: none; }
-.radial .sec, .radial .op { position: absolute; transform: translate(-50%, -50%); }
-.radial .sec {
-  width: 15%; height: 15%; min-width: 54px; min-height: 54px; border-radius: 50%; border: 0; color: #fff;
-  font-size: clamp(9.5px, 2.4vw, 13px); font-weight: 700; line-height: 1.05; padding: 2px;
-  box-shadow: 0 6px 16px rgba(21,25,31,.22); overflow-wrap: anywhere; letter-spacing: -.1px;
+.radial-donde, .radial-cerrar { --lado: max(24px, 50vw - 636px); position: absolute; z-index: 2; top: 20px; }
+.radial-donde { left: var(--lado); max-width: calc(100vw - 2 * var(--lado) - 96px); margin: 0; font-size: 13px; line-height: 1.3; color: var(--suave); }
+.radial-donde b { display: block; font-size: 18px; color: var(--tinta); text-wrap: balance; }
+.radial-cerrar { right: var(--lado); border-radius: 999px; padding: 0 20px; }
+/* el relleno es el puesto del encabezado: menu.js mide lo que queda para la rueda */
+.radial-cuerpo { min-height: 100%; padding: 68px 0 8px; display: flex; align-items: center; justify-content: center; }
+@media (min-width: 980px) and (orientation: landscape) { .radial-cuerpo { padding-top: 8px; } }
+@media (orientation: portrait), (max-height: 520px) {
+  .radial-donde, .radial-cerrar { --lado: 12px; top: 12px; }
+  .radial-donde b { font-size: 16px; }
 }
-.radial .sec.activa { outline: 3px solid var(--tinta); outline-offset: 2px; }
-.radial .op {
-  width: 19.5%; min-height: 44px; padding: 4px 5px; border-radius: 14px; background: #fff; color: var(--tinta);
-  font-size: clamp(9.5px, 2.2vw, 12px); font-weight: 600; line-height: 1.15; text-align: center;
-  box-shadow: 0 4px 12px rgba(21,25,31,.12); border: 2px solid;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+/* celular acostado: la ruta a la izquierda de la rueda y «Cerrar» a la derecha, quietos aunque se baje y por fuera de la muesca */
+@media (min-width: 600px) and (max-height: 520px) {
+  .radial-capa { --izq: max(12px, env(safe-area-inset-left) + 4px); --der: max(12px, env(safe-area-inset-right) + 4px); }
+  .radial-cuerpo { padding: 6px calc(var(--der) + 88px) 6px calc(var(--izq) + 148px); }
+  .radial-donde, .radial-cerrar { position: fixed; }
+  .radial-donde { left: var(--izq); width: 148px; }
+  .radial-cerrar { right: var(--der); }
 }
-.radial .op .pr { font-size: clamp(8px, 1.8vw, 10px); font-weight: 600; color: var(--suave); }
-.radial .op.on { color: #fff; }
-.radial .op.on .pr { color: #E6E9EE; }
-.radial .centro {
-  position: absolute; left: 40%; top: 40%; width: 20%; height: 20%; border-radius: 50%; border: 0; background: var(--tinta); color: #fff;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 8px 24px rgba(21,25,31,.3);
-}
-.radial .centro b { font-size: clamp(14px, 3.4vw, 22px); }
-.radial .centro span { font-size: 11px; color: #C9D0DA; }
 
-@media (min-width: 1100px) {
-  .radial { width: min(720px, calc(100vh - 108px)); }
+/* con el contraste alto de Windows conserva sus colores: sin ellos no se distinguen los botones */
+.radial { position: relative; flex: none; width: var(--ancho); height: var(--alto); forced-color-adjust: none; }
+.radial button, .radial i, .radial .plato { position: absolute; padding: 0; border: 0; }
+.radial .plato, .radial .centro { left: var(--x); top: var(--y); }
+.radial .plato, .radial .sec, .radial .centro { transform: translate(-50%, -50%); border-radius: 50%; }
+.radial .plato { width: calc(2 * var(--r0) - 6px); height: calc(2 * var(--r0) - 6px); background: #E9ECF1; }
+.radial .sec, .radial .centro, .radial .letrero { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+.radial .ico { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.radial .marca {
+  padding: .35em .6em; border-radius: 999px; background: #fff; color: var(--tinta);
+  font-size: var(--aqui); font-weight: 700; line-height: 1; white-space: nowrap;
 }
+
+/* secciones: un círculo blanco con su ícono sobre un disco de su color */
+.radial .sec {
+  width: calc(2 * var(--sec)); height: calc(2 * var(--sec)); padding-bottom: .8em; background: #fff;
+  font-size: var(--nombre); font-weight: 600; box-shadow: 0 0 0 1px var(--borde-campo);
+}
+.radial .sec i {
+  position: static; display: flex; align-items: center; justify-content: center;
+  width: 2.1em; height: 2.1em; margin-bottom: .15em; border-radius: 50%; background: var(--c); color: #fff;
+}
+.radial .sec .ico { width: 1.35em; height: 1.35em; }
+/* donde está, cuando abrió otra: aro oscuro y el letrero montado arriba; si los círculos son pequeños, va adentro, en el puesto del ícono */
+.radial .sec.activa { z-index: 1; padding-bottom: 0; box-shadow: 0 0 0 3px var(--tinta); outline-offset: 3px; }
+.radial .sec .marca {
+  position: absolute; left: 50%; top: .65em; transform: translate(-50%, -50%); padding: .35em .5em;
+  background: var(--tinta); color: #fff; box-shadow: 0 0 0 2px #fff;
+}
+.radial.adentro .sec { padding-bottom: 1.1em; }
+.radial.adentro .sec.activa { padding-bottom: .5em; }
+.radial.adentro .sec.activa i { display: none; }
+.radial.adentro .sec .marca { position: static; transform: none; margin-bottom: .2em; padding: .3em .25em; }
+/* la abierta se llena y se une con sus opciones */
+.radial .sec.abierta {
+  transform: none; padding: 0 0 .5em; border-radius: 0; box-shadow: none; background: var(--c); color: #fff;
+  font-size: var(--titulo); font-weight: 700; cursor: default;
+}
+.radial .sec.abierta i { width: auto; height: auto; background: none; }
+.radial .sec.abierta .ico { width: 1.7em; height: 1.7em; }
+
+/* opciones: cada una es un botón con forma de tajada; la oscura es donde está */
+.radial .sombra { filter: drop-shadow(0 6px 14px rgba(21,25,31,.2)); }
+.radial .sombra i { background: var(--fondo); }
+.radial .op { background: var(--c); color: #fff; font-size: var(--letra); font-weight: 600; }
+.radial .op.on { background: var(--tinta); font-weight: 700; }
+.radial .letrero { position: absolute; transform: translate(-50%, -50%); width: 5.8em; text-align: center; text-wrap: balance; }
+.radial .letrero .ico { width: 1.5em; height: 1.5em; padding: .15em; margin-bottom: .3em; border-radius: 50%; background: #fff; color: var(--tinta); stroke-width: 3.4; }
+.radial .letrero .marca { margin-top: .4em; font-size: max(var(--aqui), .7em); }
+/* en las tajadas pequeñas «Está aquí» va más ceñido, y el conjunto sube un poco porque lo más ancho queda abajo */
+.radial.adentro .letrero .marca { padding: .3em .5em; }
+.radial.adentro .op.on .letrero { transform: translate(-50%, calc(-50% - 4px)); }
+
+.radial .centro { width: calc(2 * var(--centro)); height: calc(2 * var(--centro)); background: var(--tinta); color: #fff; }
+.radial .centro b { font-size: calc(var(--centro) * .44); letter-spacing: .5px; }
+.radial .centro span { font-size: max(12px, var(--centro) * .25); color: #D5DAE2; }
+
+/* con el teclado: el marco va en el nombre, porque en el borde lo cortaría la forma del botón */
+.radial .op:focus-visible, .radial .sec.abierta:focus-visible { outline: 0; }
+.teclado .radial .op:focus .nom, .teclado .radial .sec.abierta:focus .nom { outline: 2px solid #fff; outline-offset: 2px; border-radius: 3px; }
+.teclado .radial .sec:not(.abierta):focus, .teclado .radial .centro:focus, .teclado .radial-cerrar:focus { outline: 3px solid #7AA7E0; outline-offset: 3px; }
+/* con el ratón encima: el círculo se pinta suave de su color y la opción se oscurece. Solo con ratón: hay celulares que dicen tener «hover», y queda marcado lo que quedó debajo del dedo */
+@media (hover: hover) and (pointer: fine) {
+  .radial .sec:not(.abierta):hover { background: linear-gradient(var(--velo), var(--velo)), #fff; }
+  .radial .sec:not(.abierta):not(.activa):hover { box-shadow: 0 0 0 3px var(--c); }
+  .radial .op:not(.on):hover { background-image: linear-gradient(rgba(0,0,0,.18), rgba(0,0,0,.18)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .radial.entra { animation: menu-corre .2s ease-out; }
+  .radial.entra .pieza { transform-origin: var(--x) var(--y); animation: menu-brota .2s ease-out; }
+  @keyframes menu-corre { from { transform: translate(var(--dx, 0), var(--dy, 0)); } }
+  @keyframes menu-brota { from { opacity: 0; transform: scale(.92); } }
+}
+/* ---------- fin del menú radial ---------- */
 
 /* ---------- celular ---------- */
 .btn-ayuda { font-weight: 700; min-width: 40px; }
@@ -266,10 +330,6 @@ dialog.dlg::backdrop { background: rgba(21,25,31,.45); }
   table.resp td.prin::before { content: none; }
   table.resp td.prin { text-align: left; justify-content: flex-start; }
   table.resp td.sin { display: none; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .radial .op { animation: brotar .16s ease-out; }
-  @keyframes brotar { from { opacity: 0; transform: translate(-50%, -50%) scale(.85); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 }
 
 /* Resumen por categoría y selección múltiple */

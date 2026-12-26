@@ -102,7 +102,7 @@
     var en = e.target.closest('button,a,label,input,select,textarea,summary,tr') || e.target, antes = toque;
     toque = { hora: e.timeStamp, veces: e.detail, x: e.clientX, y: e.clientY, en: en };
     if (!antes || (en === antes.en && en.matches('label,input,select,textarea')) || (en.hasAttribute('data-seguido') && antes.en.hasAttribute('data-seguido'))) return;
-    var pasaron = toque.hora - antes.hora, seguido = e.pointerType === 'mouse' ? e.detail > 1 && pasaron < 1000 : pasaron < 400; // con mouse, el navegador ya cuenta los clics seguidos
+    var pasaron = toque.hora - antes.hora, seguido = e.pointerType === 'mouse' ? e.detail > 1 && pasaron < 1000 : pasaron < (en.closest('.radial') ? 700 : 400); // con mouse, el navegador ya cuenta los clics seguidos. En el menú se espera más: al abrir otra sección la rueda se corre, y debajo del dedo queda una opción
     if (!seguido || Math.abs(toque.x - antes.x) > 25 || Math.abs(toque.y - antes.y) > 25) return;
     toque = antes;
     e.preventDefault(); e.stopImmediatePropagation();

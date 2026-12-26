@@ -1,7 +1,7 @@
 /* JOTA · arranque, ingreso, encabezado, rutas y campana de avisos. */
 (function () {
   'use strict';
-  var VERSION_APP = 27; // el mismo número de CACHE en sw.js y de data-app-version en index.html: una prueba revisa que coincidan
+  var VERSION_APP = 28; // el mismo número de CACHE en sw.js y de data-app-version en index.html: una prueba revisa que coincidan
   /*
    * La página es lo primero que se lee, y este archivo lo último. Si no son de la misma versión, la nueva terminó de bajar justo en medio y quedaron
    * mezcladas: alguna pantalla no abriría, y sin aviso. Se abre otra vez, ya completa. Una sola vez: si sigue igual, o no se puede anotar, se deja así.
@@ -328,7 +328,7 @@
       h('header', { class: 'top' }, h('div', { class: 'top-izq' }, btnJota, h('div', null, ruta, h('h1', { class: 'titulo' }, titulo), sub ? h('p', { class: 'subtitulo' }, sub) : null)), der),
       API.servidorViejo() ? avisoServidorViejo(admin) : null, hayVersion ? avisoVersion() : null, mensajes, contenido);
     U.vaciar(app).appendChild(main);
-    window.scrollTo(0, 0);
+    quieta(); window.scrollTo(0, 0);
 
     rutaVista = location.hash; abiertas[rutaVista] = U.store.get('quien'); hayCambios = null;
     var ctx = {
@@ -493,14 +493,17 @@
     pausar();
     pantallaIngreso((msg || 'Su sesión venció. Ingrese de nuevo.') + (pausada ? ' Lo que estaba escribiendo no se perdió: vuelve apenas entre.' : ''));
   });
+  /** Que con "Atrás" el navegador no corra la página a donde iba la otra pantalla: aquí abren arriba, y a veces solo se cierra una ventana o el menú. Se dice en cada una: Safari no lo hereda. */
+  function quieta() { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; }
   window.addEventListener('hashchange', function () {
     var propio = porApp; porApp = false;
     if (!usuario) return;
     if (propio) { pintar(); return; }
-    // "Atrás" del navegador o del celular: con una ventana abierta solo la cierra, y con algo sin guardar pregunta primero.
+    // "Atrás" del navegador o del celular: con una ventana o el menú abierto solo lo cierra, y con algo sin guardar pregunta primero.
     var ventanas = document.querySelectorAll('dialog[open]'), destino = location.hash;
-    if (ventanas.length || sinGuardar()) history.pushState(null, '', rutaVista);
+    if (ventanas.length || Menu.abierto() || sinGuardar()) { history.pushState(null, '', rutaVista); quieta(); }
     if (ventanas.length) { ventanas[ventanas.length - 1].dispatchEvent(new Event('cancel', { cancelable: true })); return; }
+    if (Menu.abierto()) { Menu.cerrar(); return; }
     siPuedeSalir(function () { if (location.hash === destino) pintar(); else { porApp = true; location.hash = destino; } });
   });
   window.addEventListener('beforeunload', function (e) { if (usuario ? sinGuardar() || UI.guardando() : pausada) { e.preventDefault(); e.returnValue = ''; } });
