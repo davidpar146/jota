@@ -531,7 +531,7 @@
     Menu.menuPara(ctx.admin).forEach(function (s) { color[s.id] = s.color; });
     var l = [
       { id: 'venta', texto: 'Nueva venta', sec: 'ventas', fn: irA(ctx, 'ventas', 'nueva') },
-      { id: 'abono', texto: 'Registrar abono', sec: 'cartera', fn: function () { Abonos.nuevo(ctx, { alGuardar: function () { ctx.recargar(); } }); } },
+      { id: 'abono', texto: 'Registrar abono', sec: 'cartera', fn: function () { Abonos.nuevo(ctx, { alGuardar: function () { ctx.recargar(); }, alCambiar: function () { ctx.recargar(); } }); } },
       { id: 'recibir', texto: 'Recibir equipos', sec: 'compras', fn: irA(ctx, 'compras', 'recepcion') },
       { id: 'trasladar', texto: 'Trasladar', sec: 'inventario', fn: irA(ctx, 'inventario', 'trasladar') },
       { id: 'entregar', texto: 'Entregar en consignación', sec: 'cartera', fn: irA(ctx, 'cartera', 'consignacion', { tab: 'entregar' }) },

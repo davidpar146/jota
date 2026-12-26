@@ -169,6 +169,7 @@
     }
     function mostrar(i) {
       foco = Math.max(0, Math.min(fin, i));
+      if (!marca) return; // todavía no se ha dibujado: al dibujar se muestra el mes que tenga el foco
       var x = puntos[foco], cx = px(foco);
       U.vaciar(marca).appendChild(svg('line', { x1: cx, x2: cx, y1: ARR - 8, y2: ALTO - ABA, class: 'plan-guia' }));
       marca.appendChild(svg('circle', { cx: cx, cy: py(x.plan), r: 4, class: 'plan-p-meta' }));

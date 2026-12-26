@@ -8,6 +8,8 @@ const { red } = require('../red');
 const luhn = (b) => { let s = 0; for (let i = 0; i < 14; i++) { let d = +b[13 - i]; if (i % 2 === 0) { d *= 2; if (d > 9) d -= 9; } s += d; } return b + ((10 - (s % 10)) % 10); };
 const imei = (n) => luhn('3599' + String(7000000000 + n * 37));
 const plano = (s) => String(s).replace(/[\u00a0\u2060]/g, ' ').replace(/\s+/g, ' ').trim();
+/** Después de guardar una venta se abre sola la remisión, para enviarla. */
+const cerrarRemision = (p) => p.locator('dialog.doc-dlg').getByRole('button', { name: 'Cerrar' }).click();
 
 /**
  * Un lector de pistola escribe todo el código en milésimas. Con la máquina ocupada, el navegador de la prueba se demora más en cada tecla y la app creería que lo están escribiendo a mano:
@@ -55,7 +57,7 @@ module.exports = async ({ assert, foto }) => {
     await a.ir('ventas/nueva'); await main.getByRole('combobox', { name: 'Cliente' }).fill('beta'); await p.getByRole('option', { name: /BETA/ }).first().click();
     await main.locator('.imei-input').fill(libres[0].imei); await main.locator('.imei-input').press('Enter'); await main.locator('[data-linea]').waitFor(); await p.waitForTimeout(400); await a.quieto();
     r.falla('crearVenta', 'retenida', 1); await main.locator('[data-guardar-venta]').click(); await main.getByText('Guardando…').waitFor(); await escribir(main.locator('.imei-input'), libres[1].imei); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
-    assert.equal(await main.locator('[data-linea]').count(), 1); await foto(a, 'guardando-venta'); await llega(); await main.locator('[data-venta-guardada]').getByText('1 equipo').first().waitFor();
+    assert.equal(await main.locator('[data-linea]').count(), 1); await foto(a, 'guardando-venta'); await llega(); await main.locator('[data-venta-guardada]').getByText('1 equipo').first().waitFor(); await cerrarRemision(p);
     // una ventana: igual, pero se puede cerrar
     await a.ir('finanzas/bancos'); await main.locator('[data-accion="entro"]').first().click(); const valor = v.locator('.num-caja input').first(); await valor.fill('360000'); await v.getByRole('button', { name: 'Aporte del socio' }).click();
     r.falla('registrarMovimiento', 'retenida', 1); await v.getByRole('button', { name: 'Guardar entrada' }).click(); await v.getByText('Guardando…').waitFor(); assert.equal(await escribir(valor, '999000'), '360000'); assert.equal(await v.getByRole('button', { name: 'Cancelar' }).isEnabled(), true);
@@ -260,7 +262,7 @@ module.exports = async ({ assert, foto }) => {
     assert.match(mal, new RegExp(eqs[0].imei)); assert.doesNotMatch(mal, /[A-Z]{2}-\d{6}/, 'sin ids internos');
     assert.deepEqual([await p.getByRole('combobox', { name: 'Cliente' }).inputValue(), await precio(eqs[1]).inputValue()], ['CLIENTE GAMA', '8.765.000'], 'lo demás sigue escrito');
     await foto(b, 'mismo-equipo');
-    await p.locator('[data-linea="' + eqs[0].id + '"]').getByRole('button', { name: /^Quitar/ }).click(); await p.click('[data-guardar-venta]'); await p.locator('[data-venta-guardada]').waitFor();
+    await p.locator('[data-linea="' + eqs[0].id + '"]').getByRole('button', { name: /^Quitar/ }).click(); await p.click('[data-guardar-venta]'); await p.locator('[data-venta-guardada]').waitFor(); await cerrarRemision(p);
 
     // traslada dos, y uno se acaba de vender: la lista se pone al día y el otro sigue marcado
     await b.ir('inventario/trasladar'); const marca = (e) => p.locator('input[aria-label="Marcar ' + e.imei + '"]');
@@ -461,7 +463,7 @@ module.exports = async ({ assert, foto }) => {
     await a.ir('cartera/estado'); await a.quieto(); const debia = plano(await debe());
     await a.ir('cartera/estado?t=' + alfa); await main.locator('[data-accion=abonar]').first().click(); await d.locator('.cart-a1 .num-caja input').first().fill('52000'); await d.locator('select').first().selectOption({ index: 1 });
     r.falla('registrarAbono', 'retenida', 1); await d.locator('.dlg-pie .btn-pri').last().click(); await p.waitForTimeout(200); await d.getByRole('button', { name: 'Cerrar' }).first().click(); await main.locator('.combo-x').first().click(); await main.getByText('Clientes que deben').waitFor();
-    r.soltar(); r.sinFallas(); await main.getByText('Ya quedó guardado lo que hizo en "Nuevo abono".').waitFor(); await a.quieto(); await p.waitForTimeout(200);
+    r.soltar(); r.sinFallas(); await main.getByText('Falta enviarle el recibo: está en Cartera › Abonos.').waitFor(); await a.quieto(); await p.waitForTimeout(200);
     assert.equal(r.env.filas('abonos').length, antes + 1); assert.equal(await main.getByText('Falta indicar el cliente').count(), 0); assert.notEqual(plano(await debe()), debia, 'lo que debe ya viene con el abono');
   }
 

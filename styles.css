@@ -194,7 +194,7 @@ dialog.dlg::backdrop { background: rgba(21,25,31,.45); }
 .radial-cab { width: 100%; max-width: 1320px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .radial-cab span { font-size: 13px; color: var(--suave); }
 .radial-cab .btn { border-radius: 999px; }
-.radial-cuerpo { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
+.radial-cuerpo { display: flex; flex-direction: column; align-items: center; width: 100%; }
 .radial { position: relative; width: min(600px, 94vw); aspect-ratio: 1 / 1; flex: none; }
 .radial .capa { position: absolute; border-radius: 50%; pointer-events: none; }
 .radial .sec, .radial .op { position: absolute; transform: translate(-50%, -50%); }
@@ -220,18 +220,8 @@ dialog.dlg::backdrop { background: rgba(21,25,31,.45); }
 .radial .centro b { font-size: clamp(14px, 3.4vw, 22px); }
 .radial .centro span { font-size: 11px; color: #C9D0DA; }
 
-.arbol { list-style: none; margin: 0; padding: 12px 16px; background: #fff; border: 1px solid var(--borde); border-radius: 14px; font-size: 13px; line-height: 1.5; min-width: 280px; max-width: 94vw; }
-.arbol li { white-space: pre; }
-.arbol button { background: none; border: 0; padding: 1px 6px 1px 0; font: inherit; color: inherit; text-align: left; border-radius: 6px; min-height: 28px; }
-.arbol button:hover { text-decoration: underline; }
-.arbol .rama { font-weight: 600; }
-.arbol .hoja.on button { color: #fff; padding-left: 4px; }
-.arbol .pr { color: var(--suave); font-size: 11px; }
-.arbol .hoja.on .pr { color: #E6E9EE; }
-
 @media (min-width: 1100px) {
-  .radial-cuerpo { flex-direction: row; justify-content: center; align-items: flex-start; gap: 28px; }
-  .radial { width: min(600px, 80vh); }
+  .radial { width: min(720px, calc(100vh - 108px)); }
 }
 
 /* ---------- celular ---------- */
@@ -276,7 +266,6 @@ dialog.dlg::backdrop { background: rgba(21,25,31,.45); }
   table.resp td.prin::before { content: none; }
   table.resp td.prin { text-align: left; justify-content: flex-start; }
   table.resp td.sin { display: none; }
-  .arbol { min-width: 0; width: 94vw; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .radial .op { animation: brotar .16s ease-out; }
@@ -428,6 +417,14 @@ td.sel input { width: 20px; height: 20px; }
 .selec-txt b { display: block; font-size: 14px; }
 .selec-txt small { font-size: 12px; color: var(--suave); overflow-wrap: anywhere; }
 .soporte { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+/* "Enviar soporte por WhatsApp", antes de guardar */
+.envio { display: flex; flex-direction: column; min-width: 0; }
+.envio .check { min-height: 40px; font-weight: 600; cursor: pointer; }
+.envio .check input { flex: none; }
+.envio-det { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-left: 28px; font-size: 13px; line-height: 1.4; color: var(--suave); }
+.envio-det b { color: var(--tinta); font-weight: 600; white-space: nowrap; }
+.envio.falta .envio-det { color: var(--am-t); }
+.envio-det .btn { min-height: 40px; color: var(--tinta); }
 .pestanas { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--borde); }
 .pestanas button { flex: none; min-height: 44px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; font-weight: 600; color: var(--suave); }
 .pestanas button[aria-selected="true"] { color: var(--tinta); border-bottom-color: var(--acento); }
@@ -435,6 +432,7 @@ td.sel input { width: 20px; height: 20px; }
 .acciones { display: flex; flex-wrap: wrap; gap: 6px; }
 .barra-total { position: sticky; bottom: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 14px; background: #fff; border: 1px solid var(--borde); border-radius: 12px; box-shadow: 0 -2px 12px rgba(16,24,40,.12); }
 html:has(.barra-total) { scroll-padding-bottom: 130px; } /* el campo donde se escribe no queda detrás de la barra */
+html:has(.vta-barra .envio.falta) { scroll-padding-bottom: 200px; } /* con "Agregar WhatsApp" esa barra es más alta */
 .barra-total .total { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .negativo { color: var(--ro-t); }
 .positivo { color: var(--ok-t); }
@@ -668,6 +666,8 @@ html:has(.barra-total) { scroll-padding-bottom: 130px; } /* el campo donde se es
 .vta-barra .mensajes { flex: 1 1 100%; }
 .vta-barra-txt { flex: 1 1 260px; min-width: 0; }
 .vta-barra-det { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 13px; color: var(--tinta-2); }
+.vta-barra .envio { flex: 0 1 auto; max-width: 400px; padding: 0 16px; border-left: 1px solid var(--borde); }
+.vta-barra .envio .check { min-height: 28px; }
 .vta-barra-det > *, .vta-junto { white-space: nowrap; }
 .vta-listo { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 18px; text-align: center; font-size: 15px; }
 .vta-listo-ok { padding: 6px 16px; border-radius: 999px; background: var(--ok-f); color: var(--ok-t); font-weight: 700; }
@@ -874,8 +874,8 @@ dialog.cart-dlg .dlg-pie, dialog.cart-det .dlg-pie { position: sticky; bottom: 0
   .cart-abono { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 12px 24px; align-items: start; min-height: 320px; }
   .cart-a2 { grid-column: 2; grid-row: 1 / span 2; }
 }
-/* en una sola columna el resultado va antes de las facturas: con varias, quedaba escondido al final */
-@media (max-width: 859px) { .cart-a2 .cart-final { order: -1; } }
+/* en una sola columna, cómo queda y el envío por WhatsApp van antes de las facturas: con varias, quedaban escondidos al final */
+@media (max-width: 859px) { .cart-a2, .cart-a3 { display: contents; } .cart-abono .cart-final { order: 1; } .cart-abono .envio { order: 2; } .cart-a2 .cart-lista { order: 3; } .cart-a3 .campos { order: 4; } }
 /* el campo del valor completo se marca al escribir (no solo el borde izquierdo) */
 .cart-dlg .num-caja input:focus-visible { outline: none; }
 .cart-dlg .num-caja:focus-within { outline: 3px solid #7AA7E0; outline-offset: 2px; }
@@ -1944,6 +1944,11 @@ dialog.dlg.doc-dlg { width: min(1060px, 96vw); height: 94vh; max-height: 94vh; }
 .doc-lado .doc-detalle { order: 3; overflow-wrap: anywhere; }
 .doc-enviar { min-height: 50px; font-size: 16px; }
 .doc-botones { display: grid; gap: 8px; }
+.doc-botones.cuatro { grid-template-columns: repeat(2, 1fr); }
+.doc-botones.cuatro .btn:nth-child(-n+2) { grid-column: 1 / -1; }
+.doc-lado .doc-seguir { order: 4; }
+/* El recibo en imagen: se ve la misma que recibe el cliente */
+.doc-imagen { display: block; width: 100%; max-width: 560px; height: auto; background: #fff; box-shadow: 0 1px 2px rgba(21,25,31,.12), 0 8px 24px rgba(21,25,31,.10); }
 /* Casilla de soporte: toda la caja marca, no solo el cuadrito */
 .doc-lado .soporte { position: relative; flex-direction: column; align-items: stretch; gap: 2px; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 10px; }
 .doc-lado .soporte .check { min-height: 0; align-items: flex-start; font-weight: 600; line-height: 20px; }
@@ -2053,6 +2058,8 @@ dialog.dlg.doc-dlg { width: min(1060px, 96vw); height: 94vh; max-height: 94vh; }
   .doc-lado .doc-msg { order: -1; }
   .doc-lado .doc-detalle { display: none; }
   .doc-botones { grid-template-columns: repeat(3, 1fr); }
+  .doc-botones.cuatro { grid-template-columns: repeat(4, 1fr); }
+  .doc-botones.cuatro .btn:nth-child(-n+2) { grid-column: auto; }
   .doc-botones .btn { padding: 0 4px; font-size: 13px; }
   .doc-lado .soporte { padding: 6px 10px; gap: 0; }
   .doc-contacto { flex-direction: row; align-items: center; justify-content: space-between; }
@@ -2060,6 +2067,7 @@ dialog.dlg.doc-dlg { width: min(1060px, 96vw); height: 94vh; max-height: 94vh; }
 }
 /* Celular: la hoja se acomoda a lo angosto */
 @media screen and (max-width: 760px) {
+  .doc-botones.cuatro { grid-template-columns: repeat(2, 1fr); }
   .doc-hoja { min-height: 0; padding: 18px 16px; font-size: 13px; }
   .doc-cab { flex-direction: column; gap: 10px; margin-bottom: 14px; }
   .doc-negocio { flex: none; }

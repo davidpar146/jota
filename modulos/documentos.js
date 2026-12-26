@@ -1,8 +1,8 @@
-/* JOTA · remisión, recibo, consignación, estado de cuenta y lista de precios: vista previa, PDF, WhatsApp e impresión (window.Docs).
+/* JOTA · remisión, recibo, consignación, estado de cuenta y lista de precios: vista previa, PDF, imagen, WhatsApp e impresión (window.Docs).
  *
- * Cada documento se arma una sola vez como un "modelo" (encabezado, destinatario y bloques) y de ahí salen la vista previa, el PDF
- * y el texto de WhatsApp: así lo que se ve en pantalla es lo que recibe el cliente.
- * La librería de PDF (vendor/jspdf) se carga al abrir un documento, nunca al abrir la app. */
+ * Cada documento se arma una sola vez como un "modelo" (encabezado, destinatario y bloques) y de ahí salen la vista previa, el PDF, la imagen
+ * y el texto de WhatsApp: así lo que se ve en pantalla es lo que recibe el cliente. Al cliente se le manda el PDF; el recibo de un abono, en imagen.
+ * La librería de PDF (vendor/jspdf) se carga al abrir un documento o al hacer una venta, nunca al abrir la app. */
 (function () {
   'use strict';
   var h = U.h, P = Pantallas.ui, cop = U.cop, fecha = U.fecha;
@@ -40,7 +40,7 @@
   }
   function destinatario(titulo, c) {
     var tel = c.telefono && 'Tel. ' + telTxt(c.telefono), juntos = unir([tel, c.correo]);
-    return { titulo: titulo, nombre: c.nombre, lineas: [c.documento && 'NIT o C.C. ' + c.documento, unir([c.direccion, c.ciudad])].concat(juntos.length > 58 ? [tel, c.correo] : [juntos]).filter(Boolean) };
+    return { titulo: titulo, nombre: c.nombre, doc: c.documento ? 'NIT o C.C. ' + c.documento : '', lineas: [c.documento && 'NIT o C.C. ' + c.documento, unir([c.direccion, c.ciudad])].concat(juntos.length > 58 ? [tel, c.correo] : [juntos]).filter(Boolean) };
   }
   /* Tablas. Columnas: t título, w ancho en mm (sin w ocupa lo que sobra), a 'd' a la derecha; m: puesto en el celular
    * (i1 = izquierda, renglón 1; d2 = derecha, renglón 2; no = no sale); pre y post: lo que acompaña al dato en el celular, donde no se ven los títulos.
@@ -112,7 +112,7 @@
     },
 
     recibo: {
-      nombre: 'Recibo de abono', accion: 'datosRecibo', soporte: 'abono', pedido: function (o) { return { abono_id: o.id }; },
+      nombre: 'Recibo de abono', accion: 'datosRecibo', soporte: 'abono', formato: 'imagen', pedido: function (o) { return { abono_id: o.id }; },
       modelo: function (d) {
         // si después se le devolvió una parte, el recibo lo dice: si no, lo aplicado y lo que queda a favor no suman lo que pagó
         var devuelto = (d.devuelto || []).length ? 'De este abono se le devolvieron ' + d.devuelto.map(function (x) { return cop(x.monto_cop) + ' el ' + fecha(x.fecha); }).join(' y ') + '.' : '';
@@ -120,8 +120,8 @@
         if (d.anulado) b.push({ k: 'texto', texto: 'Recibo anulado: este abono ya no cuenta como pago.', rojo: true });
         if (d.aplicado.length) {
           b.push({
-            k: 'tabla', titulo: 'Facturas a las que se aplicó', cols: [{ t: 'Factura', w: 34, m: 'i1', neg: true, pre: 'Factura ' }, { t: 'Fecha', m: 'i2' }, { t: 'Valor aplicado', w: 42, a: 'd', m: 'd1', neg: true }, { t: d.hoy === d.fecha ? 'Saldo de la factura' : 'Saldo al ' + fecha(d.hoy), w: 46, a: 'd', m: 'd2', pre: 'Saldo ' }],
-            filas: d.aplicado.map(function (a) { return { c: [a.numero || '—', fecha(a.fecha), cop(a.monto_cop), a.saldo ? cop(a.saldo) : 'Pagada'] }; })
+            k: 'tabla', titulo: 'Facturas a las que se aplicó' + (d.hoy === d.fecha ? '' : ' (saldos al ' + fecha(d.hoy) + ')'), varias: 'facturas', cols: [{ t: 'Factura', w: 34, m: 'i1', neg: true, pre: 'Factura ' }, { t: 'Fecha', m: 'i2' }, { t: 'Valor aplicado', w: 42, a: 'd', m: 'd1', neg: true }, { t: d.hoy === d.fecha ? 'Saldo de la factura' : 'Saldo al ' + fecha(d.hoy), w: 46, a: 'd', m: 'd2', pre: 'Saldo ' }],
+            filas: d.aplicado.map(function (a) { return { c: [a.numero || '—', fecha(a.fecha), cop(a.monto_cop), a.saldo ? cop(a.saldo) : 'Pagada'], v: a.monto_cop }; })
           });
         }
         if (devuelto) b.push({ k: 'texto', texto: devuelto });
@@ -138,6 +138,12 @@
               d.aplicado.length ? '\nSe aplicó a:' : ''
             ].concat(d.aplicado.map(function (a) { return '• Factura ' + a.numero + ': ' + cop(a.monto_cop) + (a.saldo ? ' (saldo ' + cop(a.saldo) + ')' : ' (pagada)'); }), d.anulado ? [] : [
               devuelto ? '\n' + devuelto : '', d.a_favor ? 'Saldo a su favor: ' + cop(d.a_favor) : null, '*Saldo pendiente: ' + cop(d.saldo_cliente) + '*', '', 'Gracias por su pago.'
+            ]));
+          },
+          /** Lo que acompaña a la imagen en el chat: corto, porque el detalle se lee en ella. */
+          mensaje: function () {
+            return renglones(['*' + e.nombre + '*', 'Recibo de abono N.º ' + d.numero + ' del ' + fecha(d.fecha) + (d.anulado ? ' (ANULADO)' : ''), '*Valor: ' + cop(d.monto_cop) + '*'].concat(d.anulado ? [] : [
+              d.a_favor ? 'Saldo a su favor: ' + cop(d.a_favor) : null, '*Saldo pendiente: ' + cop(d.saldo_cliente) + '*', '', 'Gracias por su pago.'
             ]));
           }
         };
@@ -378,7 +384,7 @@
     }
     return libreria;
   }
-  /** Logo listo para el PDF, sin fondo transparente y a un tamaño que no lo haga pesado. null si no hay o no se puede leer: el documento sale igual. */
+  /** Logo listo para el PDF y la imagen, sin fondo transparente y a un tamaño que no los haga pesados. null si no hay o no se puede leer: el documento sale igual. */
   function prepararLogo(src) {
     if (!src) return Promise.resolve(null);
     if (!logos[src]) {
@@ -392,7 +398,7 @@
             c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
             var g = c.getContext('2d');
             g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-            listo({ datos: c.toDataURL('image/jpeg', 0.92), w: c.width, h: c.height });
+            listo({ datos: c.toDataURL('image/jpeg', 0.92), lienzo: c, w: c.width, h: c.height });
           } catch (e) { listo(null); }
         };
         img.src = src;
@@ -617,7 +623,161 @@
     return { blob: doc.output('blob'), paginas: paginas };
   }
 
+  // ---------- imagen ----------
+  var LETRA = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif', VERDE = [22, 101, 52], CLARO = [232, 240, 251], BLANCO = [255, 255, 255];
+  /** La letra de la app tiene que haber bajado antes de dibujar. Con mal internet no se espera más de dos segundos: sale con la del equipo. */
+  function cargarLetra() {
+    if (!document.fonts || !document.fonts.load) return Promise.resolve();
+    return Promise.race([
+      Promise.all([400, 600, 700].map(function (p) { return document.fonts.load(p + ' 32px Inter', 'Año $ 0'); })),
+      new Promise(function (listo) { setTimeout(listo, 2000); })
+    ]).then(function () { /* lista */ }, function () { /* con la del equipo */ });
+  }
+  /**
+   * Modelo → {blob, alto}: imagen PNG de 1080 px de ancho con letra grande, para leerla en el chat sin ampliarla. Las firmas no van: son para el papel.
+   * Se recorre dos veces: la primera mide el alto y la segunda dibuja.
+   */
+  function hacerImagen(m, empresa, logo) {
+    var W = 1080, X1 = 60, X2 = W - X1, FILAS = 12, lienzo = h('canvas', { width: W, height: 10 }), g = lienzo.getContext('2d'), dibuja = false, y = 0, banda = 0;
+    function color(c) { return 'rgb(' + c.join(',') + ')'; }
+    function letra(tam, peso) { g.font = peso + ' ' + tam + 'px ' + LETRA; }
+    function mide(s) { return g.measureText(s).width; }
+    /** Renglones que caben en ese ancho, con la letra ya escogida. Una palabra más larga que el renglón (el código de una transferencia) se corta. */
+    function partir(s, max) {
+      var r = [];
+      limpio(fijo(s)).split('\n').forEach(function (parrafo) { // el signo $ no se separa de su número
+        var l = '';
+        parrafo.split(' ').forEach(function (p) {
+          var junto = l ? l + ' ' + p : p, n;
+          if (mide(junto) <= max) { l = junto; return; }
+          if (l) r.push(l);
+          l = p;
+          while (l.length > 1 && mide(l) > max) { n = l.length - 1; while (n > 1 && mide(l.slice(0, n)) > max) n--; r.push(l.slice(0, n)); l = l.slice(n); }
+        });
+        r.push(l);
+      });
+      return r;
+    }
+    /** Escribe desde yy (borde de arriba) y devuelve dónde quedó. o: {peso, color, max (ancho), der (contra el borde derecho)} */
+    function escribir(s, x, yy, tam, o) {
+      o = o || {};
+      letra(tam, o.peso || 400);
+      partir(s, o.max || X2 - X1).forEach(function (l) {
+        if (dibuja && l) { g.fillStyle = color(o.color || TINTA); g.textAlign = o.der ? 'right' : 'left'; g.fillText(l, x, yy + tam); }
+        yy += Math.round(tam * 1.3);
+      });
+      return yy;
+    }
+    /** El tamaño más grande con el que un valor cabe en un renglón. */
+    function queQuepa(s, tam, max) { letra(tam, 700); while (tam > 30 && mide(limpio(s)) > max) { tam -= 2; letra(tam, 700); } return tam; }
+    function caja(yy, al, fondo) {
+      if (!dibuja) return;
+      var r = 20;
+      g.fillStyle = color(fondo); g.beginPath(); g.moveTo(X1 + r, yy);
+      g.arcTo(X2, yy, X2, yy + al, r); g.arcTo(X2, yy + al, X1, yy + al, r); g.arcTo(X1, yy + al, X1, yy, r); g.arcTo(X1, yy, X2, yy, r); g.closePath(); g.fill();
+    }
+    function raya() { if (dibuja) { g.fillStyle = color(LINEA); g.fillRect(X1, y, X2 - X1, 2); } y += 2; }
+    /** Un renglón con el dato a la izquierda y su valor a la derecha; debajo, lo que los explica. */
+    function fila(i1, d1, i2, d2) {
+      var pagada = d2 === 'Pagada', yy;
+      y += 15; letra(34, 700); yy = escribir(i1, X1, y, 34, { peso: 600, max: X2 - X1 - mide(limpio(d1)) - 30 });
+      escribir(d1, X2, y, 34, { peso: 700, der: true }); y = yy;
+      if (i2 || d2) y = Math.max(escribir(i2, X1, y, 27, { color: SUAVE, max: 440 }), escribir(d2, X2, y, 27, { color: pagada ? VERDE : SUAVE, peso: pagada ? 700 : 400, max: 490, der: true }));
+      y += 13; raya();
+    }
+    /** Lo que va en ese puesto de la fila (los mismos puestos de la tabla en el celular). */
+    function puesto(b, f, cual) {
+      for (var i = 0; i < b.cols.length; i++) if (b.cols[i].m === cual) { var c = b.cols[i], v = f.c[i]; return !lleno(v) || v === '—' ? '' : /\d/.test(v) ? (c.pre || '') + v + (c.post || '') : v; }
+      return '';
+    }
+    var bloques = {
+      valor: function (b) {
+        var max = X2 - X1 - 72, tam = queQuepa(b.valor, 92, max), arriba = y, al;
+        letra(30, 400); al = 28 + 35 + Math.round(tam * 1.3) + partir(b.letras, max).length * 39 + 28;
+        caja(y, al, FONDO);
+        y = escribir(b.etiqueta, X1 + 36, y + 28, 27, { color: SUAVE }); y = escribir(b.valor, X1 + 36, y, tam, { peso: 700 }); escribir(b.letras, X1 + 36, y, 30, { max: max });
+        y = arriba + al + 22;
+      },
+      tabla: function (b) {
+        var sobran = b.filas.length > FILAS ? b.filas.slice(FILAS - 2, -1) : []; // la última sale siempre: es la que puede quedar con saldo
+        function una(f) { fila(puesto(b, f, 'i1') || b.cols[0].t, puesto(b, f, 'd1'), puesto(b, f, 'i2'), puesto(b, f, 'd2')); }
+        if (b.titulo) y = escribir(b.titulo, X1, y, 32, { peso: 700 }) + 10;
+        raya();
+        (sobran.length ? b.filas.slice(0, FILAS - 2) : b.filas).forEach(una);
+        if (sobran.length) {
+          fila('Otras ' + sobran.length + ' ' + (b.varias || ''), cop(sobran.reduce(function (s, f) { return s + (f.v || 0); }, 0)), sobran.map(function (f) { return f.c[0]; }).join(', '), '');
+          una(b.filas[b.filas.length - 1]);
+        }
+        y += 26;
+      },
+      totales: function (b) {
+        b.filas.forEach(function (f) {
+          var e = limpio(f[0]), v = limpio(f[1]), max = X2 - X1 - 64;
+          if (f[2] !== 'saldo') { fila(e, v); y += 14; return; }
+          letra(30, 600); var me = mide(e), tam = queQuepa(v, 50, max), mv = mide(v), junto = me + mv + 30 <= max, al = junto ? 104 : 144;
+          caja(y, al, CLARO);
+          escribir(e, X1 + 32, y + (junto ? 35 : 20), 30, { peso: 600 }); escribir(v, X2 - 32, y + (junto ? 23 : 64), tam, { peso: 700, color: ACENTO, der: true });
+          y += al + 28;
+        });
+      },
+      texto: function (b) {
+        if (b.titulo) y = escribir(b.titulo, X1, y, 30, { peso: 700 }) + 2;
+        y = escribir(b.texto, X1, y, 29, { peso: b.rojo ? 700 : 400, color: b.rojo ? ROJO : TINTA }) + 24;
+      }
+    };
+    function datos() { // fecha, medio de pago y detalle
+      m.derecha.forEach(function (x) {
+        letra(30, 400); var libre = X2 - X1 - mide(limpio(x[0])) - 36;
+        escribir(x[0], X1, y + 13, 30, { color: SUAVE }); y = escribir(x[1], X2, y + 13, 30, { peso: 600, max: libre, der: true }) + 11; raya();
+      });
+      y += 30;
+    }
+    function componer() {
+      var xn = X1, alto = 0, yn, sello = m.sello || 'ANULADA';
+      y = 44;
+      if (logo) {
+        var k = Math.min(340 / logo.w, 150 / logo.h, 1.5);
+        if (dibuja) g.drawImage(logo.lienzo, X1, y, logo.w * k, logo.h * k);
+        alto = logo.h * k; xn += logo.w * k + 32;
+      }
+      yn = escribir(empresa.nombre, xn, y - 4, 42, { peso: 700, max: X2 - xn }) + 2;
+      lineasEmpresa(empresa).forEach(function (l) { yn = escribir(l, xn, yn, 27, { color: SUAVE, max: X2 - xn }); });
+      y = banda = Math.round(Math.max(yn, y + alto) + 26);
+      if (dibuja) { g.fillStyle = color(m.anulada ? ROJO : ACENTO); g.fillRect(0, y, W, 90); }
+      escribir(m.titulo.toUpperCase() + (m.anulada ? ' ' + sello : ''), X1, y + 25, 32, { peso: 700, color: BLANCO, max: 640 }); escribir(numeroTxt(m), X2, y + 21, 40, { peso: 700, color: BLANCO, max: 310, der: true });
+      y += 90 + 30;
+      if (m.para) {
+        y = escribir(m.para.titulo, X1, y, 27, { color: SUAVE }); y = escribir(m.para.nombre, X1, y, 44, { peso: 700 });
+        if (m.para.doc) y = escribir(m.para.doc, X1, y, 27, { color: SUAVE });
+        y += 20;
+      }
+      m.bloques.forEach(function (b, i) {
+        if (!i && b.k !== 'valor') datos();
+        if (bloques[b.k]) bloques[b.k](b);
+        if (!i && b.k === 'valor') datos();
+      });
+      if (m.elaboro) { raya(); y = escribir('Elaborado por ' + m.elaboro, X1, y + 14, 24, { color: SUAVE }); }
+      y += 34;
+      if (m.anulada && dibuja) {
+        g.save(); g.translate(W / 2, y / 2); g.rotate(-Math.PI / 6); g.globalAlpha = 0.14; g.fillStyle = color(ROJO); g.textAlign = 'center';
+        letra(200, 700); g.fillText(sello, 0, 70); g.restore();
+      }
+    }
+    componer();
+    lienzo.height = Math.ceil(y); // al cambiar el alto el lienzo queda en blanco y sin letra
+    dibuja = true; g.fillStyle = '#fff'; g.fillRect(0, 0, W, lienzo.height); g.imageSmoothingQuality = 'high';
+    componer();
+    return new Promise(function (listo, mal) {
+      function no() { mal(new Error('Este navegador no deja hacer la imagen.')); }
+      var p = g.getImageData(8, banda + 8, 1, 1).data, c = m.anulada ? ROJO : ACENTO; // un navegador que protege contra el rastreo entrega la imagen en blanco sin avisar
+      if (Math.abs(p[0] - c[0]) + Math.abs(p[1] - c[1]) + Math.abs(p[2] - c[2]) > 24) { no(); return; }
+      lienzo.toBlob(function (b) { if (b) listo({ blob: b, alto: lienzo.height }); else no(); }, 'image/png');
+    });
+  }
+
   // ---------- ventana ----------
+  /** En el iPhone y el iPad, WhatsApp recibe el texto o el archivo, no los dos: si va el texto, el archivo se pierde. */
+  function enIphone() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1); }
   /** Algunos celulares con lápiz dicen tener ratón: por eso también cuenta una pantalla táctil angosta. */
   function enCelular() { return matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && window.innerWidth < 760); }
   var abierto = '', MARCADO = 'Listo: quedó marcado como enviado.';
@@ -625,26 +785,31 @@
   /**
    * Abre un documento para verlo y enviarlo.
    * o: {tipo:'remision' (id = venta) | 'recibo' (id = abono) | 'consignacion' (id = lote) | 'estado' (id = cliente; filtros {desde, hasta}) | 'lista' (filtros {cliente_id, categoria, incluir_reparacion, solo}),
-   *     alCambiar({soporte_enviado, soporte_fecha}) cuando se marca o desmarca la casilla de soporte}
+   *     alCambiar({soporte_enviado, soporte_fecha}) cuando se marca o desmarca la casilla de soporte,
+   *     aviso: {tipo, texto} lo que se dice al abrir (qué acaba de quedar guardado), seguir: {texto, clic} un botón más, que cierra el documento}
    */
   function abrir(ctx, o) {
     var T = TIPOS[o && o.tipo], llave = JSON.stringify([o && o.tipo, o && o.id, o && o.filtros]);
     if (!T || abierto === llave) return null; // un segundo toque no abre otra ventana igual
     abierto = llave;
-    var d = null, m = null, op = { cantidades: !!U.store.get('doc_cantidades') }, pdf = null, haciendo = null, vuelta = 0, espera = null, cerrado = false, marco = null, soporte = null, pausa = null;
+    var d = null, m = null, op = { cantidades: !!U.store.get('doc_cantidades') }, listos = {}, haciendo = {}, vuelta = 0, espera = null, cerrado = false, marco = null, soporte = null, pausa = null, descanso = null, aviso = o.aviso || null, abriendo = false;
+    var enImagen = T.formato === 'imagen'; // en qué se le manda al cliente; el PDF se puede bajar siempre
     var v = U.modal(T.nombre, { alCerrar: function () { cerrado = true; abierto = ''; clearTimeout(espera); soltar(); quitarImpresion(); } });
     v.dlg.classList.add('doc-dlg');
     var mesa = h('div', { class: 'doc-mesa', tabindex: '0', role: 'region', 'aria-label': 'Vista previa' }), opciones = h('div', { class: 'doc-opciones' }), papel = h('div', { class: 'doc-papel' });
     var msg = h('div', { class: 'mensajes doc-msg', 'aria-live': 'polite' }), contacto = h('div', { class: 'doc-contacto' }), casilla = h('div'), detalle = h('p', { class: 'nota doc-detalle' });
-    var bEnviar = boton('Enviar por WhatsApp', 'enviar', enviar, 'btn-pri doc-enviar'), bPdf = boton('Descargar PDF', 'pdf', descargarPdf), bCopiar = boton('Copiar texto', 'copiar', copiar), bImprimir = boton('Imprimir', 'imprimir', imprimir);
-    var lado = h('aside', { class: 'doc-lado', 'aria-label': 'Enviar' }, msg, bEnviar, h('div', { class: 'doc-botones' }, bPdf, bCopiar, bImprimir), casilla, contacto, detalle);
+    var bEnviar = boton('Enviar por WhatsApp', 'enviar', enviar, 'btn-pri doc-enviar'), bPdf = boton('Descargar PDF', 'pdf', function () { descargar('pdf', bPdf); }), bCopiar = boton('Copiar texto', 'copiar', copiar), bImprimir = boton('Imprimir', 'imprimir', imprimir);
+    var bImagen = enImagen ? boton('Descargar imagen', 'imagen', function () { descargar('imagen', bImagen); }) : null;
+    var lado = h('aside', { class: 'doc-lado', 'aria-label': 'Enviar' }, msg, bEnviar, h('div', { class: 'doc-botones' + (enImagen ? ' cuatro' : '') }, bImagen, bPdf, bCopiar, bImprimir), casilla, contacto, detalle,
+      o.seguir ? boton(o.seguir.texto, 'seguir', function () { v.cerrar(); o.seguir.clic(); }, 'doc-seguir') : null);
     mesa.appendChild(opciones); mesa.appendChild(papel);
     v.cuerpo.appendChild(mesa); v.cuerpo.appendChild(lado);
+    v.dlg.addEventListener('pointerdown', function () { if (casilla.style.pointerEvents) reposo(); });
     cargar();
     return v;
 
     function boton(texto, id, clic, clase) { return h('button', { type: 'button', class: 'btn ' + (clase || ''), 'data-doc': id, onClick: clic }, texto); }
-    function activos(si) { [bEnviar, bPdf, bCopiar, bImprimir].forEach(function (b) { b.disabled = !si; }); }
+    function activos(si) { [bEnviar, bImagen, bPdf, bCopiar, bImprimir].forEach(function (b) { if (b) b.disabled = !si; }); }
     function decir(tipo, texto, extra) {
       contacto.hidden = false; U.vaciar(msg);
       if (!texto) return;
@@ -659,13 +824,19 @@
       lado.style.pointerEvents = 'none'; clearTimeout(pausa);
       pausa = setTimeout(function () { lado.style.pointerEvents = ''; }, 500);
     }
+    /**
+     * La casilla de soporte aparece donde estaba otro botón (el de guardar, o el de enviar). Quien siguió tocando ahí lo dejaría marcado
+     * sin haberlo enviado: solo recibe toques cuando ha pasado un segundo sin ninguno.
+     */
+    function reposo() { casilla.style.pointerEvents = 'none'; clearTimeout(descanso); descanso = setTimeout(function () { casilla.style.pointerEvents = ''; }, 1000); }
 
     function cargar(alListo) {
-      activos(false); decir();
+      activos(false);
+      if (aviso) decir(aviso.tipo, aviso.texto); else decir();
       U.vaciar(papel).appendChild(h('div', { class: 'doc-hoja doc-espera' }, 'Preparando el documento…'));
       API.llamar(T.accion, T.pedido(o)).then(function (r) {
         if (cerrado) return;
-        d = r;
+        d = r; aviso = null; // al volver a pedirlo (se agregó el teléfono) ya no aplica
         if (T.recortar) T.recortar(d, o);
         pintar();
         casilla.textContent = '';
@@ -675,7 +846,7 @@
             tipo: T.soporte, id: idSoporte(), enviado: d.soporte_enviado, fecha: d.soporte_fecha,
             alCambiar: function (si, f) { cambioSoporte(si, f); if (si) decir('ok', MARCADO); else decir(); }
           });
-          casilla.appendChild(soporte.nodo);
+          casilla.appendChild(soporte.nodo); reposo();
         }
         activos(!m.vacia);
         if (alListo) alListo();
@@ -692,12 +863,25 @@
       U.vaciar(v.dlg.querySelector('.dlg-cab h2')).appendChild(h('span', null, m.titulo + ' ', m.numero ? h('span', { class: 'doc-junto' }, numeroTxt(m)) : null));
       v.dlg.setAttribute('aria-label', unir([m.titulo, m.numero && numeroTxt(m)], ' '));
       U.vaciar(opciones); (T.opciones ? T.opciones(d, op, repintar, ctx) : []).forEach(function (n) { if (n) opciones.appendChild(n); });
-      U.vaciar(papel).appendChild(hoja(m, d.empresa));
+      U.vaciar(papel).appendChild(enImagen ? h('div', { class: 'doc-hoja doc-espera' }, 'Preparando la imagen…') : hoja(m, d.empresa));
       pintarContacto();
       quitarImpresion();
       soltar();
-      haciendo = null; vuelta++; detalle.textContent = '';
-      clearTimeout(espera); espera = setTimeout(preparar, 250); // el PDF se deja listo: compartir exige que salga de inmediato al tocar el botón
+      haciendo = {}; vuelta++; detalle.textContent = '';
+      clearTimeout(espera); // se deja listo lo que se manda: compartir exige que salga de inmediato al tocar el botón
+      if (enImagen) verImagen(); else espera = setTimeout(function () { preparar('pdf'); }, 250);
+    }
+    /** La vista previa es la misma imagen que recibe el cliente. Si el navegador no deja hacerla, se manda el PDF. */
+    function verImagen() {
+      preparar('imagen').then(function (x) {
+        if (!cerrado && listos.imagen === x) U.vaciar(papel).appendChild(h('img', { class: 'doc-imagen', src: x.url, width: 1080, height: x.alto, alt: m.texto(true).replace(/\*/g, '') }));
+      }, function () {
+        if (cerrado || !enImagen) return;
+        enImagen = false; bImagen.hidden = true;
+        var dice = 'Este navegador no deja hacer la imagen: se envía en PDF.', ya = msg.firstChild;
+        if (ya) ya.appendChild(h('p', null, dice)); else decir('adv', dice); // debajo de lo que ya se dijo: qué quedó guardado
+        U.vaciar(papel).appendChild(hoja(m, d.empresa)); preparar('pdf');
+      });
     }
     function repintar() { var alto = mesa.scrollTop; decir(); pintar(); mesa.scrollTop = alto; activos(!m.vacia); }
 
@@ -734,42 +918,49 @@
       }).catch(function (e) { b.disabled = false; if (!cerrado) decir('error', e.message); });
     }
 
-    // ---------- PDF listo ----------
-    /** Libera el PDF anterior, con calma: en el iPhone la descarga lo lee después de que la persona la acepta. */
+    // ---------- el PDF y la imagen, listos ----------
+    /** Libera lo anterior, con calma: en el iPhone la descarga lo lee después de que la persona la acepta. */
     function soltar() {
-      if (pdf) setTimeout(function (url) { URL.revokeObjectURL(url); }, 60000, pdf.url);
-      pdf = null;
+      Object.keys(listos).forEach(function (k) { setTimeout(function (url) { URL.revokeObjectURL(url); }, 60000, listos[k].url); });
+      listos = {};
     }
-    function preparar() {
-      clearTimeout(espera);
-      var n = vuelta, esta = Promise.all([cargarPdf(), prepararLogo(d.empresa.logo)]).then(function (r) {
+    /** que: 'pdf' o 'imagen' → Promise({blob, nombre, url, …}) */
+    function preparar(que) {
+      if (que === 'pdf') clearTimeout(espera);
+      var n = vuelta, esta = Promise.all([que === 'pdf' ? cargarPdf() : cargarLetra(), prepararLogo(d.empresa.logo)]).then(function (r) {
         if (cerrado) throw new Error('');
-        if (n !== vuelta) return haciendo || preparar(); // el documento cambió mientras cargaba: vale el último
-        var x = hacerPdf(m, d.empresa, r[0], r[1]);
-        pdf = { blob: x.blob, nombre: m.archivo, paginas: x.paginas, url: URL.createObjectURL(x.blob) };
-        detalle.textContent = pdf.nombre + ' · ' + (x.paginas === 1 ? '1 página' : x.paginas + ' páginas');
-        return pdf;
+        if (n !== vuelta) return haciendo[que] || preparar(que); // el documento cambió mientras cargaba: vale el último
+        return Promise.resolve(que === 'pdf' ? hacerPdf(m, d.empresa, r[0], r[1]) : hacerImagen(m, d.empresa, r[1])).then(function (x) {
+          if (cerrado) throw new Error('');
+          if (n !== vuelta) return haciendo[que] || preparar(que);
+          x.nombre = que === 'pdf' ? m.archivo : m.archivo.replace(/pdf$/, 'png'); x.url = URL.createObjectURL(x.blob);
+          listos[que] = x;
+          if (que === suyo()) detalle.textContent = x.nombre + (x.paginas ? ' · ' + (x.paginas === 1 ? '1 página' : x.paginas + ' páginas') : '');
+          return x;
+        });
       });
-      haciendo = esta;
-      esta.catch(function () { if (haciendo === esta) haciendo = null; });
+      haciendo[que] = esta;
+      esta.catch(function () { if (haciendo[que] === esta) haciendo[que] = null; });
       return esta;
     }
-    /** Corre fn con el PDF. Si ya está hecho, de inmediato: así el navegador lo reconoce como un toque del usuario. */
-    function conPdf(b, fn) {
+    /** En qué se le manda al cliente. */
+    function suyo() { return enImagen ? 'imagen' : 'pdf'; }
+    /** Corre fn con el PDF o la imagen. Si ya está, de inmediato: así el navegador lo reconoce como un toque del usuario. */
+    function con(que, b, fn) {
       function correr(x) { quieto(); fn(x); }
-      if (pdf) { correr(pdf); return; }
+      if (listos[que]) { correr(listos[que]); return; }
       var antes = b.textContent, nota = false;
       b.disabled = true; b.textContent = 'Preparando…';
       // La primera vez hay que bajar lo que hace el PDF: con internet lento se le dice qué puede hacer mientras tanto
       var demora = setTimeout(function () { if (cerrado) return; nota = true; decir('info', 'El internet está lento y todavía no baja lo que hace el PDF. Puede esperar, o enviarlo sin PDF con "Copiar texto".'); }, 12000);
       function listo() { clearTimeout(demora); b.disabled = false; b.textContent = antes; if (nota && !cerrado) decir(); }
-      (haciendo || preparar()).then(function (x) { listo(); if (!cerrado) correr(x); }, function (e) { listo(); if (!cerrado) decir('error', e.message || 'No se pudo hacer el PDF.'); });
+      (haciendo[que] || preparar(que)).then(function (x) { listo(); if (!cerrado) correr(x); }, function (e) { listo(); if (!cerrado) decir('error', e.message || 'No se pudo hacer el PDF.'); });
     }
     function bajar(x) {
       var a = h('a', { href: x.url, download: x.nombre });
       v.dlg.appendChild(a); a.click(); v.dlg.removeChild(a);
     }
-    function descargarPdf() { conPdf(bPdf, function (x) { bajar(x); decir('ok', 'PDF descargado: ' + x.nombre); }); }
+    function descargar(que, b) { con(que, b, function (x) { bajar(x); decir('ok', (que === 'pdf' ? 'PDF descargado: ' : 'Imagen descargada: ') + x.nombre); }); }
 
     function copiar() {
       var t = m.texto(true);
@@ -781,21 +972,21 @@
 
     // ---------- WhatsApp ----------
     function enviar() {
-      conPdf(bEnviar, function (x) {
+      con(suyo(), bEnviar, function (x) {
         var f = null;
-        try { f = new File([x.blob], x.nombre, { type: 'application/pdf' }); } catch (e) { f = null; }
+        try { f = new File([x.blob], x.nombre, { type: enImagen ? 'image/png' : 'application/pdf' }); } catch (e) { f = null; }
         // En el celular se comparte el archivo; en el computador es más directo abrir el chat del cliente.
         if (enCelular() && f && navigator.share && navigator.canShare && navigator.canShare({ files: [f] })) {
-          var texto = m.texto(false), copiado = false;
-          UI.copiar(texto).then(function (si) { copiado = si; }); // algunos celulares comparten el PDF sin el texto
-          navigator.share({ files: [f], text: texto, title: x.nombre }).then(function () {
+          var texto = corto(), solo = enIphone(), copiado = false;
+          UI.copiar(texto).then(function (si) { copiado = si; }); // el iPhone y algunos Android comparten el archivo sin el mensaje
+          navigator.share(solo ? { files: [f] } : { files: [f], text: texto, title: x.nombre }).then(function () {
             anotarCobro();
-            var pegar = copiado ? ' Si WhatsApp no puso el mensaje, péguelo: quedó copiado.' : '';
-            if (porMarcar()) preguntar('¿Ya le envió el documento al cliente?' + pegar); else decir('ok', 'Listo.' + pegar);
+            var pegar = !copiado ? '' : solo ? ' El mensaje quedó copiado: si quiere, péguelo también en el chat.' : ' Si WhatsApp no puso el mensaje, péguelo: quedó copiado.';
+            if (porMarcar()) preguntar('¿Ya le envió ' + (enImagen ? 'la imagen' : 'el documento') + ' al cliente?' + pegar); else decir('ok', 'Listo.' + pegar);
           }, function (e) {
             if (e && e.name === 'AbortError') decir('info', 'No se envió. Puede intentarlo de nuevo cuando quiera.');
-            else if (e && e.name === 'NotAllowedError') decir('info', 'El PDF está listo. Toque otra vez «Enviar por WhatsApp».');
-            else if (e && e.name === 'InvalidStateError') decir('info', 'Ya hay una ventana de compartir abierta: elija ahí el chat. Si no la ve, use «Descargar PDF» y adjúntelo en WhatsApp.');
+            else if (e && e.name === 'NotAllowedError') decir('info', (enImagen ? 'La imagen está lista' : 'El PDF está listo') + '. Toque otra vez «Enviar por WhatsApp».');
+            else if (e && e.name === 'InvalidStateError') decir('info', 'Ya hay una ventana de compartir abierta: elija ahí el chat. Si no la ve, use ' + (enImagen ? '«Descargar imagen» y adjúntela' : '«Descargar PDF» y adjúntelo') + ' en WhatsApp.');
             else porChat(x);
           });
         } else porChat(x);
@@ -809,18 +1000,49 @@
       }
       abrirChat(x);
     }
+    /** Lo que se escribe en el chat. */
+    function corto() { return enImagen && m.mensaje ? m.mensaje() : m.texto(false); }
     /** El enlace de WhatsApp no acepta textos muy largos: se corta en un renglón completo y el resto va en el PDF. */
     function mensaje() {
-      var t = m.texto(false), l = t.split('\n');
+      var t = corto(), l = t.split('\n');
       if (encodeURIComponent(t).length <= 5000) return t;
       while (encodeURIComponent(l.join('\n')).length > 4800) l.pop();
       return l.join('\n') + '\n…\nLa información completa va en el PDF.';
     }
+    /** Una página no puede ponerle el archivo a WhatsApp: en el computador la imagen queda copiada, para pegarla; el PDF se baja, para adjuntarlo. */
     function abrirChat(x) {
-      var texto = mensaje(), tel = telefono();
-      anotarCobro(); bajar(x); UI.whatsapp(tel, texto);
-      preguntar('Se descargó «' + x.nombre + '» y se abrió WhatsApp con el mensaje escrito. ' + (UI.telefonoWa(tel) ? '' : 'Elija el chat. ') + 'Adjunte ahí el PDF descargado y envíelo.',
-        h('button', { type: 'button', class: 'btn', 'data-doc': 'otra-vez', onClick: function () { UI.whatsapp(tel, texto); } }, 'Abrir WhatsApp otra vez'));
+      var texto = mensaje(), tel = telefono(), elegir = UI.telefonoWa(tel) ? '' : 'Elija el chat. ';
+      function otraVez(texto, id, clic) { return h('button', { type: 'button', class: 'btn', 'data-doc': id, onClick: clic }, texto); }
+      function alChat(copiada, abrio) {
+        var quedo = copiada ? 'La imagen quedó copiada' : 'Se descargó «' + x.nombre + '»';
+        abriendo = false;
+        if (cerrado) return;
+        if (!copiada) bajar(x);
+        if (abrio === undefined) abrio = UI.whatsapp(tel, texto);
+        // El navegador solo deja abrir otra ventana apenas se toca el botón: si hubo que esperar, la bloquea y hay que tocar otra vez
+        if (abrio) seguir(); else decir('adv', quedo + '. Falta abrir el chat: toque «Abrir WhatsApp».', h('div', { class: 'doc-op-fila' }, boton('Abrir WhatsApp', 'abrir-chat', function () { UI.whatsapp(tel, texto); seguir(); }, 'btn-pri')));
+        function seguir() {
+          anotarCobro();
+          preguntar(quedo + ' y se abrió WhatsApp con el mensaje escrito. ' + elegir +
+            (copiada ? 'Haga clic donde se escribe, péguela con ' + (/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl') + ' + V y envíela.' : enImagen ? 'Toque + o el clip, elija Fotos, busque esa imagen en Descargas y envíela.' : 'Toque + o el clip, elija Documento, busque ese PDF en Descargas y envíelo.'),
+            [otraVez('Abrir WhatsApp otra vez', 'otra-vez', function () { UI.whatsapp(tel, texto); }),
+              copiada ? otraVez('Copiar otra vez la imagen', 'copiar-imagen', function (ev) { var b = ev.currentTarget; copiarImagen(x).then(function (si) { b.textContent = si ? 'Copiada ✓' : 'No se pudo: descárguela'; }); }) : null]);
+        }
+      }
+      if (abriendo) return; // un segundo clic mientras se copia abriría otro chat
+      abriendo = true;
+      if (!enImagen || enCelular()) { alChat(false); return; }
+      // Safari solo abre otra ventana en el mismo toque, y deja copiar aunque ella quede al frente: se hacen las dos cosas de una vez. En los demás es al revés: primero se copia.
+      var copia = copiarImagen(x), abrio = /Apple/.test(navigator.vendor) ? UI.whatsapp(tel, texto) : undefined;
+      copia.then(function (si) { alChat(si, abrio); });
+    }
+    /** → Promise(si quedó copiada). */
+    function copiarImagen(x) {
+      if (!navigator.clipboard || !navigator.clipboard.write || !window.ClipboardItem) return Promise.resolve(false);
+      return Promise.race([
+        new Promise(function (listo) { listo(navigator.clipboard.write([new ClipboardItem({ 'image/png': x.blob })])); }).then(function () { return true; }, function () { return false; }),
+        new Promise(function (listo) { setTimeout(listo, 1500, false); })
+      ]);
     }
     /** Mandarle el estado de cuenta a quien debe es cobrarle: queda anotado solo. */
     function anotarCobro() { if (o.tipo === 'estado' && d.saldo > 0) Cobros.enviado(ctx, idCliente(), o.alCambiar); }
@@ -849,7 +1071,7 @@
         imprimirHoja(); quieto(); // después: en el computador todo espera hasta que se cierra la ventana de imprimir
         return;
       }
-      conPdf(bImprimir, function (x) {
+      con('pdf', bImprimir, function (x) {
         quitarImpresion();
         marco = h('iframe', { class: 'doc-marco', title: 'Impresión', tabindex: '-1', 'aria-hidden': 'true' });
         marco.onload = function () { marco.onload = null; try { marco.contentWindow.focus(); marco.contentWindow.print(); } catch (e) { imprimirHoja(); } };
@@ -869,5 +1091,8 @@
     }
   }
 
-  window.Docs = { abrir: abrir };
+  /** Va bajando lo que hace el PDF, para que al guardar la venta la remisión salga de una vez. */
+  function precargar() { cargarPdf().then(null, function () { /* se vuelve a pedir al abrir el documento */ }); }
+
+  window.Docs = { abrir: abrir, precargar: precargar };
 })();

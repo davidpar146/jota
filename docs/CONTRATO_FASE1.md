@@ -97,7 +97,7 @@ Prefijos de id: `EQ-` equipos, `BO-` bodegas, `TE-` terceros, `VE-` ventas, `AB-
   - `index.html`, `app.js`, `styles.css`, `manifest.webmanifest`, `sw.js` y `config.js` (`API_URL` y `OAUTH_CLIENT_ID`, vacíos por defecto).
   - Sin framework y sin paso de compilación.
   - **Modo demostración:** si `API_URL` está vacío, usa un backend simulado en memoria que respeta este contrato, con datos de `demo-data.json`, para probarla sin Google.
-  - Menú radial en árbol como en la maqueta.
+  - Menú radial (anillo de secciones y anillo de opciones); el árbol de la maqueta se quitó a pedido del dueño.
   - Escáner con `BarcodeDetector` si existe; si no, `@zxing/browser` desde jsDelivr. Siempre queda la opción de escribir el IMEI a mano o usar un lector USB o Bluetooth.
 - `app/carga/`: datos iniciales y guía (asistente C).
   - Script Python que convierte `../datos/*.csv` en `JOTA_DB_inicial.xlsx`, con una hoja por pestaña y los encabezados exactos. Se sube a Drive y se abre como hoja de Google.

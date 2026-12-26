@@ -28,10 +28,15 @@ module.exports = async ({ abrir, assert, foto }) => {
     }
     await p.evaluate(() => {
       window.pedidos = [];
-      window.Docs = { abrir: (ctx, o) => { pedidos.push(['doc', o.tipo, o.id, o.filtros || null]); } };
+      // De un documento queda qué se pidió y, si acaba de guardarse el abono, lo que dice al abrirse y su botón para seguir
+      window.Docs = { precargar() {}, abrir: (ctx, o) => {
+        const x = document.createElement('div');
+        if (o.aviso) x.appendChild(U.h('p', null, o.aviso.texto));
+        window.seguir = o.seguir; pedidos.push(['doc', o.tipo, o.id, o.filtros || null].concat(o.aviso ? [x.textContent] : []));
+      } };
       window.Facturas = { abrir: (ctx, id) => { pedidos.push(['factura', id]); } };
       window.Clientes = Object.assign({}, window.Clientes, { editar: (ctx, c) => { pedidos.push(['cliente', c && c.id]); return Promise.resolve(Object.assign({}, c, { telefono_whatsapp: '573001112233' })); } });
-      window.open = (url) => { pedidos.push(['whatsapp', url]); return null; };
+      window.open = (url) => { pedidos.push(['whatsapp', url]); return {}; };
       // Se corta la red justo después de guardar: la app repite el envío y el servidor, que ya no tiene la respuesta, solo dice que ya estaba guardado.
       const real = JotaMock.handle, vistos = {};
       window.cortes = [];
@@ -56,6 +61,17 @@ module.exports = async ({ abrir, assert, foto }) => {
       medio: (nombre) => t.v.locator('select').selectOption({ label: nombre }),
       valor: (n) => t.v.locator('.num-caja input').first().fill(String(n)),
       guardar: () => t.v.getByRole('button', { name: 'Guardar abono' }).click(),
+      casilla: () => t.v.getByRole('checkbox', { name: 'Enviar soporte por WhatsApp (imagen)' }),
+      /** Con la casilla del soporte marcada: al guardar, esa ventana se cierra y se abre el recibo diciendo esos textos. → el abono como quedó en el servidor */
+      async conRecibo(...textos) {
+        const antes = await p.evaluate(() => pedidos.length);
+        await t.guardar();
+        const doc = await cuando(async () => { assert.ok(await p.evaluate(() => pedidos.length) > antes, 'todavía no se abre el recibo'); return t.ultimo(); });
+        assert.deepEqual(doc.slice(0, 2), ['doc', 'recibo']);
+        textos.forEach((y) => assert.ok(junto(doc[4]).includes(y), `falta "${y}" en: ${doc[4]}`));
+        await t.cuantos(p.locator('dialog[open]'), 0, 'la ventana del abono se cierra');
+        return t.api('getAbono', { id: doc[2] });
+      },
       async sano(que) { assert.equal(await t.desborda(), false, que + ' no se sale a lo ancho'); },
       /** Botones que se tocan con el dedo: al menos 40 px de alto. */
       async dedos(zona) { for (const b of await p.locator(zona + ' button:visible').all()) { const c = await b.boundingBox(); assert.ok(c.height >= 40, `"${junto(await b.innerText())}" mide ${c.height} px`); } }
@@ -91,14 +107,22 @@ module.exports = async ({ abrir, assert, foto }) => {
     await t.dice(ren.nth(1), 'Factura ' + fs[1].numero, 'Queda en ' + plata(fs[1].saldo - extra), 'se le abonan ' + plata(extra));
     assert.equal(await t.lee(t.v.locator('.cart-final')), 'Queda debiendo ' + plata(queda));
     await foto(t, 'nuevo-celular'); await t.dedos('.cart-abono');
-    await t.guardar();
-    await t.dice(t.v, 'CLIENTE ALFA abonó ' + plata(monto) + ' en Bancolombia.', 'Queda debiendo ' + plata(queda));
-    await foto(t, 'guardado-celular');
+    // en el celular, cómo queda y el envío van juntos y antes de las facturas: con varias quedaban escondidos
+    const arriba = (s) => t.v.locator(s).evaluate((x) => x.getBoundingClientRect().top), orden = [await arriba('.cart-final'), await arriba('.envio'), await arriba('.cart-a2 .cart-lista'), await arriba('.cart-a3 .campos')];
+    assert.deepEqual(orden, orden.slice().sort((a, b) => a - b), 'resultado, envío, facturas, fecha y nota: ' + orden);
+    // el soporte va marcado y dice a qué número sale: al guardar se abre el recibo
+    assert.equal(await t.casilla().isChecked(), true);
+    assert.equal(await t.lee(t.v.locator('.envio-det')), 'Al guardar queda listo para enviar al 300 000 0002.');
+    await t.casilla().scrollIntoViewIfNeeded(); await foto(t, 'soporte-celular');
+    assert.equal((await t.conRecibo('Abono guardado. CLIENTE ALFA abonó ' + plata(monto) + ' en Bancolombia. Queda debiendo ' + plata(queda) + '.')).monto_cop, monto);
     assert.equal((await t.debe(ALFA)).saldo, queda, 'el servidor quedó igual a lo que mostró la pantalla');
-    await t.v.getByRole('button', { name: 'Enviar recibo' }).click();
-    const doc = await t.ultimo();
-    assert.deepEqual([doc[0], doc[1], (await t.api('getAbono', { id: doc[2] })).monto_cop], ['doc', 'recibo', monto]);
     await t.dice(fila, plata(queda)); // la lista ya muestra el saldo nuevo
+    // desde el recibo se sigue con otro abono: en blanco y con el soporte marcado
+    assert.equal(await p.evaluate(() => window.seguir.texto), 'Registrar otro abono');
+    await p.evaluate(() => window.seguir.clic());
+    await t.dice(t.v, 'Nuevo abono');
+    assert.deepEqual([await t.v.getByRole('combobox', { name: 'Cliente' }).inputValue(), await t.casilla().isChecked()], ['', true]);
+    await t.v.getByRole('button', { name: 'Cancelar' }).click();
 
     // sin teléfono: ofrece agregarlo y queda listo para enviar
     await p.evaluate((id) => {
@@ -113,6 +137,43 @@ module.exports = async ({ abrir, assert, foto }) => {
     await t.v.getByRole('button', { name: 'Agregar teléfono' }).click();
     await t.v.getByRole('button', { name: 'Enviar el mensaje' }).click();
     assert.deepEqual(await p.evaluate(() => pedidos.slice(-2).map((x) => x[0] + ':' + x[1].replace(/\?.*/, ''))), ['cliente:' + DELTA, 'whatsapp:https://wa.me/573001112233']);
+
+    // al abonar también lo dice, y se agrega ahí mismo
+    await p.evaluate(() => UI.olvidar()); await t.ir('inicio/resumen'); await t.ir('cartera/porcobrar');
+    await p.getByRole('button', { name: 'Abonar a CLIENTE DELTA' }).click();
+    await t.dice(t.v.locator('.envio'), 'CLIENTE DELTA no tiene WhatsApp guardado.');
+    await t.v.locator('.envio').scrollIntoViewIfNeeded(); await foto(t, 'soporte-sin-telefono-celular');
+    // la ficha se demora o no llega: mientras tanto el botón espera, y si se cae la red lo dice y queda para tocarlo otra vez
+    await p.evaluate(() => { const real = API.llamar; window.fichas = []; API.llamar = (a, d, o) => (a !== 'listarTerceros' ? real(a, d, o) : new Promise((ya, no) => { fichas.push((mal) => (mal ? no(Object.assign(new Error('Sin conexión con el servidor.'), { code: 'RED' })) : real(a, d, o).then((r) => { ya(r); }))); })); });
+    const ficha = async (mal) => { await p.waitForFunction(() => fichas.length > 0); await p.evaluate((x) => fichas.shift()(x), mal); }, fichasAbiertas = () => p.evaluate(() => pedidos.filter((x) => x[0] === 'cliente').length), habia = await fichasAbiertas();
+    const agregar = t.v.getByRole('button', { name: 'Agregar WhatsApp' }), abriendo = t.v.getByRole('button', { name: 'Abriendo…' });
+    await agregar.click(); assert.equal(await abriendo.isDisabled(), true);
+    await t.casilla().uncheck(); await t.casilla().check(); assert.equal(await abriendo.isDisabled(), true, 'desmarcar y marcar no deja pedirla dos veces');
+    await ficha(true); await t.dice(t.v.locator('.envio-det'), 'Sin conexión con el servidor.'); await agregar.click(); await ficha();
+    await t.dice(t.v.locator('.envio-det'), 'Al guardar queda listo para enviar al 300 111 2233.');
+    assert.deepEqual([await t.ultimo(), await fichasAbiertas()], [['cliente', DELTA], habia + 1]);
+    await t.casilla().uncheck(); await t.dice(t.v.locator('.envio-det'), 'No se envía ahora. Después lo envía desde el abono.');
+    await t.v.getByRole('button', { name: 'Cancelar' }).click();
+
+    // el número que se agregó se recuerda al cambiar de cliente y volver. Si la ficha llega tarde (ya eligió otro cliente o cerró la ventana) no se abre: quedaría encima de otra cosa
+    await t.ir('inicio/resumen'); await t.ir('cartera/abonos'); await p.getByRole('button', { name: '＋ Nuevo abono' }).click();
+    const elegir = async (nombre) => { await t.v.getByRole('combobox', { name: 'Cliente' }).fill(nombre); await t.v.getByRole('option', { name: new RegExp('CLIENTE ' + nombre, 'i') }).click(); };
+    await p.evaluate(() => { while (fichas.length) fichas.shift()(); }); // la lista del buscador
+    await elegir('gama'); await t.dice(t.v.locator('.envio'), 'CLIENTE GAMA no tiene WhatsApp guardado.');
+    await p.evaluate(() => UI.olvidar()); await agregar.click(); await p.waitForFunction(() => fichas.length > 0); await elegir('alfa'); await ficha();
+    await t.dice(t.v.locator('.envio-det'), 'Al guardar queda listo para enviar al 300 000 0002.');
+    await elegir('gama'); await agregar.click(); await t.dice(t.v.locator('.envio-det'), '300 111 2233'); assert.equal(await fichasAbiertas(), habia + 2, 'la que llegó tarde no se abrió');
+    await elegir('alfa'); await t.dice(t.v.locator('.envio-det'), '300 000 0002'); await elegir('gama'); await t.dice(t.v.locator('.envio-det'), '300 111 2233');
+    await t.v.getByRole('button', { name: 'Cancelar' }).click();
+
+    // cierra la ventana mientras se guarda: no se le abre el recibo encima de otra cosa, pero se le dice que falta enviarlo
+    await p.evaluate(() => { const real = API.llamar; API.llamar = (a, d, o) => (a === 'registrarAbono' ? new Promise((ya) => { window.soltar = ya; }) : Promise.resolve()).then(() => real(a, d, o)); });
+    await t.ir('cartera/porcobrar'); const antes = await p.evaluate(() => pedidos.length);
+    await p.getByRole('button', { name: 'Abonar a CLIENTE ALFA' }).click(); await t.medio('Bancolombia'); await t.valor(10000);
+    await t.guardar(); await p.waitForFunction(() => window.soltar); await p.keyboard.press('Escape'); await t.cuantos(p.locator('dialog[open]'), 0);
+    await p.evaluate(() => soltar());
+    await p.getByText('CLIENTE ALFA abonó $ 10.000 en Bancolombia. Falta enviarle el recibo: está en Cartera › Abonos.').waitFor();
+    assert.deepEqual([await p.evaluate(() => pedidos.length), await p.locator('dialog[open]').count()], [antes, 0]);
   }
 
   // ---------- asistente en el celular: abono en USDT que sobra, repetido y soporte ----------
@@ -131,16 +192,20 @@ module.exports = async ({ abrir, assert, foto }) => {
     const usdt = Math.ceil(c.saldo / tasa) + 100.25, sobra = Math.round(usdt * tasa) + c.a_favor - c.saldo;
     await t.valor(miles(usdt));
     assert.equal(await t.lee(final), 'No queda debiendo nada Sobran y quedan a su favor ' + plata(sobra));
+    await t.casilla().uncheck(); // sin enviar soporte: queda la ventana con lo que pasó
     await t.guardar();
     await t.dice(t.v, 'Queda saldo a favor');
     await t.v.locator('[data-si]').click();
     await t.dice(t.v, 'Abono guardado', 'en Wallet USDT.', 'A favor ' + plata(sobra));
+    assert.equal(await p.evaluate(() => pedidos.length), 0, 'no se abre el recibo');
+    await t.v.getByRole('button', { name: 'Enviar soporte (imagen)' }).waitFor();
     const e = await t.api('getEstadoCuenta', { cliente_id: DELTA });
     assert.deepEqual([e.saldo, e.a_favor], [0, sobra]);
     await foto(t, 'sobra-celular');
 
     // el mismo pago otra vez: el servidor pregunta antes de repetirlo
     await t.v.getByRole('button', { name: 'Otro abono' }).click();
+    assert.equal(await t.casilla().isChecked(), true, 'en el siguiente vuelve a salir marcado');
     await delta();
     await t.medio('Wallet USDT'); await t.valor(miles(usdt));
     await t.dice(final, 'Queda a su favor'); // ya llegó la tasa
@@ -186,7 +251,8 @@ module.exports = async ({ abrir, assert, foto }) => {
     await t.medio('Efectivo'); await t.valor(1000000);
     await t.dice(t.v.locator('.cart-a2'), 'Primero la factura ' + otra.numero, 'Queda en ' + plata(otra.saldo - 1000000));
     await foto(t, 'nuevo-pc');
-    await t.guardar(); await t.v.getByRole('button', { name: 'Listo' }).click();
+    assert.equal(await t.v.evaluate((d) => d.scrollHeight <= d.clientHeight + 1), true, 'en el computador se ve todo, también el soporte, sin bajar');
+    await t.conRecibo('CLIENTE ALFA abonó $ 1.000.000 en Efectivo.');
     await t.dice(p.locator('main'), 'Debe ' + plata(c.saldo - 1000000));
     await t.dice(p.locator('.cart-movs tbody tr').first(), /Abono .*− \$ 1\.000\.000/);
 
@@ -218,9 +284,7 @@ module.exports = async ({ abrir, assert, foto }) => {
     await cuando(async () => assert.equal(await t.v.locator('.num-caja input').first().inputValue(), '1.000.000'));
     assert.equal(await t.v.locator('select').evaluate((x) => x.options[x.selectedIndex].text), 'Efectivo');
     await t.dice(t.v.locator('.cart-a2'), 'Primero la factura ' + otra.numero); // conserva la factura que se había escogido
-    await t.valor(1200000); await t.guardar();
-    await t.dice(t.v, 'abonó $ 1.200.000 en Efectivo');
-    await t.v.getByRole('button', { name: 'Listo' }).click();
+    await t.valor(1200000); await t.conRecibo('abonó $ 1.200.000 en Efectivo');
     assert.equal((await t.debe(ALFA)).saldo, c.saldo - 1200000);
 
     // se corta la red al anular: la ventana de todas formas muestra que quedó anulado
@@ -268,10 +332,8 @@ module.exports = async ({ abrir, assert, foto }) => {
     const suyos = async () => (await t.api('listarAbonos', { cliente_id: VIEJO, texto: '500.000 efectivo' })).abonos.length;
     await p.locator('main [data-accion="abonar"]').first().click();
     await t.medio('Efectivo'); await t.valor(500000);
-    await t.cortar('registrarAbono'); await t.guardar();
-    await t.dice(t.v, 'Este abono ya había quedado guardado; no se repitió. CLIENTE VIEJO abonó $ 500.000 en Efectivo.', 'Queda debiendo $ 3.000.000');
-    await foto(t, 'red-cortada-pc');
-    await t.v.getByRole('button', { name: 'Listo' }).click();
+    await t.cortar('registrarAbono');
+    await t.conRecibo('Este abono ya había quedado guardado; no se repitió. CLIENTE VIEJO abonó $ 500.000 en Efectivo.', 'Queda debiendo $ 3.000.000');
     assert.equal(await suyos(), 1);
     await t.dice(main, 'Debe $ 3.000.000');
 

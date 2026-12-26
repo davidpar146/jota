@@ -26,7 +26,7 @@ En `localhost` se puede probar con datos reales si existe `demo-data.local.json`
 | `config.js` | `API_URL` (dirección `/exec` del servidor) y `OAUTH_CLIENT_ID` |
 | `util.js` (`U`) | Ayudas: crear elementos sin riesgo, formatos, fechas, IMEI, ventanas |
 | `api.js` (`API`) | Llamadas al servidor: tiempo límite, un reintento y número de operación para no guardar dos veces |
-| `menu.js` | Menú radial en árbol y las opciones de cada rol |
+| `menu.js` | Menú radial y las opciones de cada rol |
 | `app.js` | Ingreso, encabezado, rutas (`#seccion/opcion?parametros`), campana de avisos y aviso de versión nueva |
 | `screens.js` (`Pantallas`) | Inventario, traslados, recepción, bodegas, bitácora y piezas comunes (tablas, tarjetas) |
 | `modulos/ui.js` (`UI`) | Controles compartidos: cliente, medio de pago, pagos, margen, periodo, selector de equipos, botón de guardar |

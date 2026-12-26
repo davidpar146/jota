@@ -10,7 +10,7 @@ module.exports = async ({ abrir, assert, foto }) => {
     window.Abonos = { nuevo: (ctx, o) => { llamadas.push(['abono', o.cliente_id]); o.alGuardar({}); }, abrir: (ctx, id) => llamadas.push(['ver abono', id]), devolver: (ctx, o) => { llamadas.push(['devolver', o.cliente_id, o.a_favor]); o.alGuardar('Se le devolvió la plata.'); } };
     window.Facturas = { abrir: (ctx, id) => llamadas.push(['factura', id]) };
     window.Docs = { abrir: (ctx, o) => llamadas.push([o.tipo, o.id]) };
-    window.open = (u) => { llamadas.push(['abre', u]); return null; };
+    window.open = (u) => { llamadas.push(['abre', u]); return {}; };
     ['ventaNueva', 'consignacion', 'pedidos', 'porpagar', 'abonos'].forEach((n) => { Pantallas.S[n] = (ctx) => { U.vaciar(ctx.root).textContent = 'llegó a ' + n + ' con ' + JSON.stringify(ctx.params); }; });
   });
   const texto = (t) => t.page.locator('#app main').innerText();

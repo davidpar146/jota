@@ -60,9 +60,11 @@
     if (d.length === 10 && d.charAt(0) === '3') d = '57' + d;
     return d.length >= 10 && d.length <= 15 ? d : '';
   }
-  /** Abre WhatsApp con un texto escrito. Sin teléfono, WhatsApp pide elegir el contacto. */
+  /** Abre WhatsApp con un texto escrito. Sin teléfono, WhatsApp pide elegir el contacto. → false si el navegador no dejó abrirlo (con 'noopener' contestaría null siempre, y no se sabría). */
   function whatsapp(telefono, texto) {
-    window.open('https://wa.me/' + telefonoWa(telefono) + '?text=' + encodeURIComponent(texto || ''), '_blank', 'noopener');
+    var w = window.open('https://wa.me/' + telefonoWa(telefono) + '?text=' + encodeURIComponent(texto || ''), '_blank');
+    if (w) w.opener = null;
+    return !!w;
   }
   function copiar(texto) {
     if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(texto).then(function () { return true; }, function () { return copiarViejo(texto); });
@@ -840,6 +842,44 @@
     return { nodo: h('div', { class: 'soporte' }, c.nodo, det), poner: pintar };
   }
 
+  /**
+   * "Enviar soporte por WhatsApp", antes de guardar: va marcada y dice a qué número sale. Al guardar, la pantalla abre el documento (Docs) listo para enviarlo.
+   * o: {formato: 'PDF' | 'imagen', donde: 'la factura' | 'el abono' (dónde queda si no se envía ya), alCambiar(), alAgregar(cliente) (se le guardó el WhatsApp)}
+   * → {nodo, valor(), poner(si), cliente({id, nombre, telefono} | null)}. Con telefono undefined todavía no se sabe si tiene.
+   */
+  function envioSoporte(ctx, o) {
+    var cli = null, abriendo = '' /* el cliente al que se le está pidiendo la ficha */, det = h('div', { class: 'envio-det', 'aria-live': 'polite' }), c = casilla('Enviar soporte por WhatsApp (' + o.formato + ')', true, function () { pintar(); if (o.alCambiar) o.alCambiar(); });
+    function pintar(error) {
+      var tel = cli ? cli.telefono : undefined, falta = c.valor() && cli && tel !== undefined && !telefonoWa(tel), pidiendo = falta && abriendo === cli.id;
+      U.vaciar(det);
+      if (!c.valor()) det.textContent = 'No se envía ahora. Después lo envía desde ' + o.donde + '.';
+      else if (falta) {
+        det.appendChild(error ? h('span', { class: 'negativo', role: 'alert' }, error) : h('span', null, cli.nombre + (tel ? ' tiene un teléfono que no sirve para WhatsApp.' : ' no tiene WhatsApp guardado.')));
+        det.appendChild(h('button', { type: 'button', class: 'btn btn-peq', 'data-envio': 'telefono', disabled: pidiendo, onClick: agregar }, pidiendo ? 'Abriendo…' : 'Agregar WhatsApp'));
+      } else det.appendChild(h('span', null, 'Al guardar queda listo para enviar', telefonoWa(tel) ? [' al ', h('b', null, telTxt(tel))] : '', '.'));
+      nodo.classList.toggle('falta', !!falta);
+    }
+    function agregar() {
+      var id = cli.id;
+      function llego(error) { if (abriendo === id) abriendo = ''; pintar(cli && cli.id === id ? error : ''); }
+      abriendo = id; pintar(); // mientras llega la ficha: otro toque abriría dos ventanas
+      leer('listarTerceros', { incluirInactivos: true }).then(function (l) {
+        llego();
+        if (!nodo.isConnected || nodo.closest('[inert]') || !cli || cli.id !== id) return null; // ya guardó, está guardando, se fue o eligió otro cliente: la ventana saldría encima de otra cosa
+        var t = l.filter(function (x) { return x.id === id; })[0];
+        if (!t) throw new Error('No se encontró la ficha del cliente: agréguele el WhatsApp en Ventas › Clientes.');
+        return Clientes.editar(ctx, t, { tipo: 'cliente', foco: 'telefono_whatsapp' });
+      }).then(function (t) {
+        if (!t || !cli || cli.id !== id) return; // no lo guardó, o mientras tanto eligió otro cliente
+        cli = { id: id, nombre: t.nombre, telefono: t.telefono_whatsapp || '' }; pintar();
+        if (o.alAgregar) o.alAgregar(t);
+      }).then(null, function (e) { llego(e.message); }); // el botón queda al lado, para volver a tocarlo
+    }
+    var nodo = h('div', { class: 'envio' }, c.nodo, det);
+    pintar();
+    return { nodo: nodo, valor: c.valor, poner: function (si) { c.poner(si); pintar(); }, cliente: function (x) { cli = x || null; pintar(); } };
+  }
+
   // ---------- armazón ----------
   /** Tarjeta con título. */
   function tarjeta(titulo) { return h('section', { class: 'card pila' }, titulo ? h('h2', { style: 'margin:0' }, titulo) : null, Array.prototype.slice.call(arguments, 1)); }
@@ -883,7 +923,7 @@
     campoDinero: campoDinero, campoTexto: campoTexto, campoRecibe: campoRecibe, campoFecha: campoFecha, campoLista: campoLista, casilla: casilla, segmento: segmento, combo: combo,
     campoTercero: campoTercero, llenar: llenar, campoMedio: campoMedio, campoPagos: campoPagos, campoMargen: campoMargen,
     periodo: periodo, rango: rango, tipoRango: tipoRango, fechaPosible: posible, rangoTxt: rangoTxt, masDias: masDias, selectorEquipos: selectorEquipos, escanear: escanear, noLlego: noLlego, codigo: codigo, leido: leido, esSuyo: esSuyo, codigosPegados: codigosPegados,
-    botonGuardar: botonGuardar, guardando: function () { return enCurso > 0; }, falta: falta, formulario: formulario, pedirMotivo: pedirMotivo, casillaSoporte: casillaSoporte,
+    botonGuardar: botonGuardar, guardando: function () { return enCurso > 0; }, falta: falta, formulario: formulario, pedirMotivo: pedirMotivo, casillaSoporte: casillaSoporte, envioSoporte: envioSoporte,
     tarjeta: tarjeta, pestanas: pestanas, buscador: buscador, acciones: acciones, datos: datos, barraTotal: barraTotal
   };
 })();

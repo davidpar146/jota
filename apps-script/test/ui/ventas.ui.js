@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Nueva venta, facturas y detalle de una factura, de punta a punta, en tres sesiones a la vez (cada una con sus propios datos).
+ * Nueva venta, facturas y detalle de una factura, de punta a punta, en cuatro sesiones a la vez (cada una con sus propios datos).
  * Usa los equipos 2 y 11 (dos iguales): vuelven al inventario con la factura anulada de demo/50_ventas.js.
  * Lo esperado sale de lo que responde el servidor (costo, margen, lo que debe cada cliente), no de números fijos:
  * los datos de los demás módulos también mueven la demostración.
@@ -41,8 +41,15 @@ function manejar(t) {
         await m.si().click();
       }
     },
-    /** Espera la pantalla de "Venta guardada" y devuelve la factura como quedó en el servidor. */
-    async guardada() { const n = p.locator('[data-venta-guardada]'); await n.waitFor(); return t.api('getVenta', { id: await n.getAttribute('data-venta-guardada') }); },
+    /** Espera la pantalla de "Venta guardada", cierra la remisión que se abre sola para enviarla y devuelve la factura como quedó en el servidor. */
+    async guardada() {
+      const n = p.locator('[data-venta-guardada]'), doc = p.locator('dialog.doc-dlg');
+      await n.waitFor(); await doc.locator('.doc-cab').waitFor();
+      const v = await t.api('getVenta', { id: await n.getAttribute('data-venta-guardada') });
+      if (await doc.locator('.doc-num strong').innerText() !== 'N.º ' + v.numero) throw new Error('se abrió la remisión de otra venta');
+      await doc.getByRole('button', { name: 'Cerrar' }).click();
+      return v;
+    },
     async pagar(i, medio, valor) { const f = p.locator('.pago-fila').nth(i); await f.locator('select').selectOption({ label: medio }); if (valor) await f.locator('input.num').first().fill(String(valor)); },
     async abrirFactura(numero) { await p.locator('.vta-lista tbody tr', { has: p.locator('.vta-c-num', { hasText: new RegExp('^' + numero + '$') }) }).click(); await m.detalle(); },
     detalle: () => p.locator('.vta-ficha .vta-f-plata').waitFor(),
@@ -402,10 +409,10 @@ module.exports = async ({ abrir, assert, foto }) => {
     // la remisión, abonar y ver un pago los abren otros módulos: aquí se comprueba qué se les pide y que el detalle se vuelve a leer
     await p.evaluate(() => {
       window.pedidos = []; window.abono = { id: 'AB-1' };
-      const anota = (que) => function (ctx, a, b) { window.pedidos.push([que, JSON.parse(JSON.stringify(a))]); const o = b || a; (o.alGuardar || o.alCambiar)(que === 'Abonos.nuevo' ? window.abono : undefined); };
+      const anota = (que) => function (ctx, a, b) { window.pedidos.push([que, JSON.parse(JSON.stringify(a))]); const o = b || a; (o.alGuardar || o.alCambiar)(que === 'Abonos.nuevo' ? window.abono : { soporte_enviado: true, soporte_fecha: U.hoyISO() }); };
       Docs.abrir = anota('Docs.abrir'); Abonos.nuevo = anota('Abonos.nuevo'); Abonos.abrir = anota('Abonos.abrir');
     });
-    await p.getByRole('button', { name: 'Enviar remisión' }).click();
+    await p.getByRole('button', { name: 'Enviar soporte por WhatsApp' }).click(); await p.getByRole('button', { name: 'Soporte enviado ✓' }).waitFor();
     await p.getByRole('button', { name: 'Ver factura' }).click(); await m.detalle();
     await sinCostos('el detalle');
     assert.deepEqual([await m.ventana().getByRole('button', { name: /Editar|Anular|Devolver/ }).count(), await m.ventana().getByRole('button', { name: 'Abonar' }).count()], [0, queda ? 1 : 0]);
@@ -429,5 +436,66 @@ module.exports = async ({ abrir, assert, foto }) => {
     assert.equal(await t.desborda(), false);
   }
 
-  await Promise.all([computador(), celular(), asistente()]);
+  // ================================================ soporte por WhatsApp desde la venta: la casilla, el teléfono que falta y la remisión que se abre sola
+  async function soporte() {
+    const t = await abrir({ rol: 'admin' }), p = t.page, m = manejar(t), envio = p.locator('.envio'), si = p.getByRole('checkbox', { name: 'Enviar soporte por WhatsApp (PDF)' }), doc = p.locator('dialog.doc-dlg'), lista = p.locator('.vta-listo');
+    const libres = (await t.api('listarEquipos', { estado: 'disponible' })).filter((e) => e.costo_total > 0).map((e) => e.id), dice = (x) => envio.locator('.envio-det', { hasText: x }).waitFor();
+    await p.evaluate(() => { window.abiertos = []; window.open = (u) => { window.abiertos.push(u); return {}; }; });
+    await t.ir('ventas/nueva');
+    // en el computador se ve sin bajar, al lado de "Guardar venta", y viene marcada
+    const cerca = await p.evaluate(() => { const a = document.querySelector('.envio').getBoundingClientRect(), b = document.querySelector('[data-guardar-venta]').getBoundingClientRect(); return a.bottom <= innerHeight && a.right <= b.left && b.left - a.right < 40; });
+    assert.deepEqual([cerca, await si.isChecked()], [true, true]);
+    await dice('Al guardar queda listo para enviar.');
+    // el cliente no tiene WhatsApp: lo dice y se agrega ahí mismo
+    await m.cliente('gama'); await dice('CLIENTE GAMA no tiene WhatsApp guardado.');
+    await foto(t, 'soporte-sin-telefono-pc');
+    await envio.getByRole('button', { name: 'Agregar WhatsApp' }).click();
+    await m.ventana().getByLabel('WhatsApp').fill('300 000 0044');
+    await m.ventana().getByRole('button', { name: /^Guardar/ }).click();
+    await dice('Al guardar queda listo para enviar al 300 000 0044.');
+    // angosta la ventana: pasa al final del formulario; al ensancharla vuelve a la barra
+    const donde = () => p.evaluate(() => !!document.querySelector('.envio').closest('.vta-barra'));
+    await p.setViewportSize({ width: 900, height: 900 }); await p.locator('.vta-col .envio').waitFor(); assert.equal(await donde(), false);
+    await p.setViewportSize({ width: 1280, height: 900 }); await p.locator('.vta-barra .envio').waitFor();
+    // sin marcar queda recordado con la venta a medias
+    await si.uncheck(); await dice('No se envía ahora. Después lo envía desde la factura.');
+    await t.ir('ventas/facturas'); await t.ir('ventas/nueva');
+    assert.equal(await si.isChecked(), true);
+    await p.getByRole('button', { name: 'Seguir con esa' }).click(); await dice('No se envía ahora'); assert.equal(await si.isChecked(), false);
+    await si.check(); await dice('300 000 0044');
+    // al guardar se abre la remisión, dice que la venta quedó y se envía de una vez
+    await m.leer([libres[0]]); await m.guardar();
+    await doc.getByText('Venta guardada. Falta enviarle el soporte al cliente.').waitFor(); await doc.locator('.doc-cab').waitFor();
+    await foto(t, 'soporte-remision-pc');
+    const [pdf] = await Promise.all([p.waitForEvent('download'), doc.getByRole('button', { name: 'Enviar por WhatsApp' }).click()]);
+    assert.match(pdf.suggestedFilename(), /^Remision \d+ CLIENTE GAMA\.pdf$/);
+    assert.match(await p.evaluate(() => window.abiertos.join()), /^https:\/\/wa\.me\/573000000044\?text=/);
+    await doc.getByRole('button', { name: 'Sí, ya lo envié' }).click(); await doc.getByText('quedó marcado como enviado').waitFor();
+    await doc.getByRole('button', { name: 'Cerrar' }).click();
+    await lista.getByRole('button', { name: 'Soporte enviado ✓' }).waitFor();
+    assert.equal((await t.api('getVenta', { id: await p.locator('[data-venta-guardada]').getAttribute('data-venta-guardada') })).soporte_enviado, true);
+    // en la siguiente vuelve a salir marcada; sin marcar no se abre nada y se puede enviar después
+    await lista.getByRole('button', { name: 'Otra venta' }).click();
+    assert.equal(await si.isChecked(), true);
+    // agregarle el WhatsApp y de paso cambiarle el plazo no desmarca "Usar su saldo a favor" ni toca lo que ya se decidió en esta venta
+    await t.api('guardarTercero', { id: GAMA, telefono_whatsapp: '' }); await t.api('registrarAbono', { cliente_id: GAMA, medio_id: 'CU-000001', fecha: await p.evaluate(() => U.hoyISO()), monto: 3000000, confirmar_excedente: true }); await p.evaluate(() => UI.olvidar()); await t.ir('ventas/facturas'); await t.ir('ventas/nueva');
+    await m.cliente('gama'); await m.leer([libres[1]]); await p.locator('.vta-pago-cab [data-id="contado"]').click();
+    const favor = p.getByLabel(/Usar su saldo a favor/), pago = async () => [await favor.isChecked(), await p.locator('.pago-fila input.num').first().inputValue()]; await favor.check(); await p.locator('.pago-fila select').first().selectOption({ label: 'Efectivo' }); await dice('no tiene WhatsApp guardado');
+    await p.waitForFunction(() => document.querySelector('.pago-fila input.num').value); const antesDe = await pago(); assert.equal(antesDe[0], true);
+    await envio.getByRole('button', { name: 'Agregar WhatsApp' }).click(); await m.ventana().getByLabel('WhatsApp').fill('300 000 0044'); await m.ventana().getByLabel('Plazo de crédito').fill('21');
+    await m.ventana().getByRole('button', { name: /^Guardar/ }).click(); await dice('Al guardar queda listo para enviar al 300 000 0044.'); await t.quieto(); await m.conPrecio([libres[1]]);
+    assert.deepEqual(await pago(), antesDe);
+    await t.ir('ventas/facturas'); await t.ir('ventas/nueva'); await p.getByRole('button', { name: 'Descartarla' }).click();
+    await si.uncheck(); await m.cliente('beta'); await m.leer([libres[1]]); await m.guardar();
+    await lista.getByRole('button', { name: 'Enviar soporte por WhatsApp' }).waitFor(); await t.quieto();
+    assert.equal(await doc.count(), 0);
+    // si se va a otra pantalla mientras guarda, allá se le dice que quedó, pero no se le abre nada encima
+    await lista.getByRole('button', { name: 'Otra venta' }).click(); await m.cliente('beta'); await m.leer([libres[2]]);
+    await p.evaluate(() => { const real = API.llamar; API.llamar = (a, d, o) => (a === 'crearVenta' ? new Promise((ya) => { window.soltar = ya; }) : Promise.resolve()).then(() => real(a, d, o)); });
+    await m.guardar(); await t.ir('ventas/facturas'); await p.evaluate(() => window.soltar());
+    await p.getByText(/^Quedó guardada la factura \d+ de CLIENTE BETA\. Falta enviarle el soporte: está en Ventas › Facturas\.$/).waitFor(); await t.quieto();
+    assert.equal(await doc.count(), 0);
+  }
+
+  await Promise.all([computador(), celular(), asistente(), soporte()]);
 };

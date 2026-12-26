@@ -261,8 +261,10 @@ async function correcciones({ abrir, assert, foto }) {
   // con un préstamo de más de mil millones los valores del eje de la gráfica salen completos, y la tasa con sus tres decimales (1.200 millones × 2,875 %)
   await t.api('guardarPrestamo', { id: dos, capital: 1200000000, saldo_capital: 1200000000, tasa_mensual: 0.02875 });
   await t.api('guardarPlan', { prestamo_id: dos, filas: [{ periodo: mes, abono_capital: 100000000 }, { periodo: masMeses(mes, 1), abono_capital: 1100000000 }] });
-  await t.ir('inicio/resumen'); await t.ir('finanzas/plan?prestamo=' + dos + '&ver=real');
-  await p.waitForSelector('.plan-lienzo text');
+  await t.ir('inicio/resumen');
+  await p.evaluate(() => { new MutationObserver((c, o) => { const l = document.querySelector('.plan-lienzo'); if (l) { o.disconnect(); l.focus(); } }).observe(document.body, { childList: true, subtree: true }); }); // el cursor le llega antes de que se dibuje
+  await t.ir('finanzas/plan?prestamo=' + dos + '&ver=real');
+  await p.waitForSelector('.plan-lienzo text'); assert.equal(await p.locator('.plan-tip').isVisible(), true, 'muestra el mes que tiene el foco');
   assert.match(await m.tarjeta(DOS).innerText(), /2,875 % mensual[\s\S]+\$\s34\.500\.000\s+2,875 % de \$\s1\.200\.000\.000/);
   assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.plan-lienzo text')].filter((x) => x.getBBox().x < 0).map((x) => x.textContent)), []);
 }

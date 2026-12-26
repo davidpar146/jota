@@ -35,7 +35,7 @@ module.exports = async ({ abrir, assert, foto }) => {
     const t = await abrir({ rol: 'admin' }), p = t.page;
     const eqs = await crearEquipos(t);
     await t.api('guardarMargenes', Object.assign({ clientes: [{ id: BETA, margen_tipo: '', margen_valor: '' }, { id: ALFA, margen_tipo: 'cop', margen_valor: 150000 }] }, reglas));
-    await p.evaluate(() => { window.abiertos = []; window.open = (u) => { window.abiertos.push(decodeURIComponent(u)); return null; }; UI.copiar = (x) => { window.copiado = x; return Promise.resolve(true); }; });
+    await p.evaluate(() => { window.abiertos = []; window.open = (u) => { window.abiertos.push(decodeURIComponent(u)); return {}; }; UI.copiar = (x) => { window.copiado = x; return Promise.resolve(true); }; });
     await t.ir('ventas/precio');
     await p.getByRole('combobox', { name: 'Cliente' }).fill('beta');
     await p.getByRole('option', { name: /CLIENTE BETA/ }).click();

@@ -25,7 +25,7 @@ async function espiar(p) {
     window.pedidos = [];
     window.Docs = Object.assign({}, window.Docs, { abrir: (ctx, o) => { window.pedidos.push(['documento', o.tipo, o.id]); } });
     window.Facturas = Object.assign({}, window.Facturas, { abrir: (ctx, id) => { window.pedidos.push(['factura', id]); } });
-    window.open = (u) => { window.pedidos.push(['whatsapp', decodeURIComponent(u), u.length]); return null; };
+    window.open = (u) => { window.pedidos.push(['whatsapp', decodeURIComponent(u), u.length]); return {}; };
     const llamar = API.llamar; window.enviado = {}; window.demora = 0; // demora: lo que tarda en llegar un precio
     API.llamar = async (accion, datos, o) => {
       window.enviado[accion] = datos;

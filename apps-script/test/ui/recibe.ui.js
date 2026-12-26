@@ -30,8 +30,7 @@ module.exports = async ({ abrir, assert, foto }) => {
   await p.locator('[data-venta-guardada]').waitFor();
   const id = await p.locator('[data-venta-guardada]').getAttribute('data-venta-guardada');
   assert.equal((await t.api('getVenta', { id })).recibe, QUIEN);
-  await p.getByRole('button', { name: 'Enviar remisión' }).click();
-  await p.locator('.doc-firmas').getByText(QUIEN).waitFor();
+  await p.locator('.doc-firmas').getByText(QUIEN).waitFor(); // al guardar, la remisión se abre sola
   assert.match(await p.locator('.doc-hoja').innerText(), new RegExp(nombre), 'el cliente sigue saliendo arriba');
   await foto(t, 'remision', p.locator('.doc-hoja'));
   await p.locator('dialog[open]').getByRole('button', { name: 'Cerrar' }).first().click();

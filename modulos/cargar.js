@@ -209,7 +209,7 @@
           U.vaciar(res); U.vaciar(msg);
           var g = 0, q = 0;
           ((x && x.hojas) || []).forEach(function (y) { g += y.cambios.length; q += y.problemas.length; });
-          ctx.avisar('ok', x ? 'Se guardaron ' + g + (g === 1 ? ' cambio.' : ' cambios.') + (q ? (q === 1 ? ' Queda 1 fila' : ' Quedan ' + q + ' filas') + ' por corregir.' : '') : 'Los cambios quedaron guardados.');
+          ctx.avisar('ok', x ? (g === 1 ? 'Se guardó 1 cambio.' : 'Se guardaron ' + g + ' cambios.') + (q ? (q === 1 ? ' Queda 1 fila' : ' Quedan ' + q + ' filas') + ' por corregir.' : '') : 'Los cambios quedaron guardados.');
           var quedan = avisosDe(x && x.hojas);
           if (quedan.length) res.appendChild(tarjetaAvisos(quedan, true));
           ((x && x.hojas) || []).filter(function (y) { return y.cambios.length || y.problemas.length; }).forEach(function (y) { res.appendChild(informeHoja(y, true)); });

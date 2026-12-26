@@ -484,7 +484,7 @@
     var id = d.tercero.id;
     return [
       activo ? acceso('vender', 'Vender', true, function () { ctx.ir('ventas', 'nueva', { cliente: id }); }) : null,
-      activo || d.saldo ? acceso('abonar', 'Registrar abono', !activo, function () { Abonos.nuevo(ctx, { cliente_id: id, alGuardar: function () { ctx.recargar(); } }); }) : null,
+      activo || d.saldo ? acceso('abonar', 'Registrar abono', !activo, function () { Abonos.nuevo(ctx, { cliente_id: id, alGuardar: function () { ctx.recargar(); }, alCambiar: function () { ctx.recargar(); } }); }) : null,
       ctx.admin && d.a_favor ? acceso('devolver', 'Devolverle la plata', false, function () {
         Abonos.devolver(ctx, { cliente_id: id, cliente: d.tercero.nombre, a_favor: d.a_favor, alGuardar: function (texto) { ctx.recargar(); ctx.avisar('ok', texto); } });
       }) : null,

@@ -26,6 +26,7 @@ module.exports = async ({ assert, foto }) => {
   const nueva = async (o) => { const r = await red(o); abiertas.push(r); return r; };
   try {
     await Promise.all([avisa(), copiaVieja(), bajoSola(), mezclada(), sigueMezclada(), enlace()]);
+    await soloLaSuya();
     abiertas.forEach((r) => assert.deepEqual(r.errores(), [], 'errores en el navegador'));
   } finally { for (const r of abiertas) await r.cerrar().catch(() => {}); carpetas.forEach((d) => fs.rmSync(d, { recursive: true, force: true })); }
 
@@ -51,6 +52,13 @@ module.exports = async ({ assert, foto }) => {
     };
     await t.guardada(ESTA); await a.ir('inicio/ayuda'); await t.es(ESTA); assert.equal(await t.aviso.count(), 0);
     return t;
+  }
+
+  /** Si junto a la copia de hoy quedó guardada la de otra versión, JOTA abre la de hoy: el navegador, si no se le dice en cuál buscar, entrega la primera que se guardó. */
+  async function soloLaSuya() {
+    const r = await nueva({ sw: true }), a = await r.persona({ rol: 'asistente' }), p = a.page; await p.waitForFunction(() => navigator.serviceWorker.controller);
+    await p.evaluate(async (n) => { for (const k of await caches.keys()) await caches.delete(k); await (await caches.open('jota_static_v' + n)).put('./', new Response('la de antes', { headers: { 'Content-Type': 'text/html' } })); }, ESTA - 1);
+    await p.reload(); await p.locator('.btn-jota').waitFor({ timeout: 15000 });
   }
 
   /** Lo dice apenas abre o al rato de publicada, en cualquier pantalla; antes de abrir la nueva pregunta si hay algo a medio hacer, y con la vieja no lee un Excel. */

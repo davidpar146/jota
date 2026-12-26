@@ -1,5 +1,5 @@
-/* Menú radial en árbol (elegido por el dueño): anillo interior = secciones, anillo exterior = opciones,
- * árbol debajo con la misma estructura y la opción activa marcada. */
+/* Menú radial (elegido por el dueño): anillo interior = secciones, anillo exterior = opciones de la sección abierta.
+ * El árbol que lo acompañaba se quitó a pedido suyo. */
 (function () {
   'use strict';
   var h = U.h;
@@ -151,27 +151,6 @@
       }
       rad.appendChild(h('button', { type: 'button', class: 'centro', 'aria-label': 'Cerrar menú', onClick: cerrar }, h('b', null, 'JOTA'), h('span', null, 'cerrar')));
       cuerpo.appendChild(rad);
-
-      // Árbol.
-      var arbol = h('ul', { class: 'arbol', 'aria-label': 'Árbol del menú' }, h('li', { style: 'font-weight:700' }, 'JOTA'));
-      secs.forEach(function (s, si) {
-        var activa = s.id === ctx.sec, abierta = s.id === estado.rama;
-        var ultimaSec = si === secs.length - 1;
-        arbol.appendChild(h('li', { class: 'rama' }, (ultimaSec ? '└─ ' : '├─ '),
-          h('button', { type: 'button', 'aria-expanded': (activa || abierta) ? 'true' : 'false', style: 'color:' + (activa ? s.color : '#15191F') + ';font-weight:' + (activa ? 700 : 600),
-            onClick: function () { estado.rama = abierta ? null : s.id; pintar(s.id); } }, s.label)));
-        if (activa || abierta) {
-          s.ops.forEach(function (o, i) {
-            var on = activa && o.id === ctx.op;
-            arbol.appendChild(h('li', { class: 'hoja' + (on ? ' on' : '') },
-              (ultimaSec ? '    ' : '│   ') + (i === s.ops.length - 1 ? '└─ ' : '├─ '),
-              h('button', { type: 'button', 'aria-current': on ? 'page' : null, style: on ? 'background:' + s.color : 'color:#3A414C',
-                onClick: function () { cerrar(); ctx.ir(s.id, o.id); } },
-                o.label)));
-          });
-        }
-      });
-      cuerpo.appendChild(arbol);
       var f = focoSec ? rad.querySelector('[data-sec="' + focoSec + '"]') : rad.querySelector('.sec');
       if (f) f.focus({ preventScroll: true });
     }

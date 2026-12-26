@@ -110,7 +110,8 @@
     if (a.soporte_remision) return U.sem('verde', 'En la remisión');
     return a.origen === 'migracion' ? h('span') : U.sem('gris', 'Sin enviar');
   }
-  function recibo(ctx, a, alCambiar) { Docs.abrir(ctx, { tipo: 'recibo', id: a.id, alCambiar: alCambiar }); }
+  /** mas: {aviso, seguir} cuando el abono acaba de quedar guardado (ver Docs.abrir). */
+  function recibo(ctx, a, alCambiar, mas) { Docs.abrir(ctx, Object.assign({ tipo: 'recibo', id: a.id, alCambiar: alCambiar }, mas)); }
 
   /** Clientes con lo que deben: primero los que deben (el de más saldo arriba) y después los demás. */
   function clientes() {
@@ -204,7 +205,7 @@
   // ---------- registrar un abono ----------
   /**
    * Ventana para registrar un abono. o: {cliente_id, venta_id (se paga primero esa; sola también sirve), alGuardar(abono), alCambiar() (se envió el recibo),
-   * deuda: {nombre, facturas, a_favor} (lo que ya se ve en la pantalla: así abre sin esperar), previo: el abono anulado que se registra de nuevo}
+   * deuda: {nombre, telefono, facturas, a_favor} (lo que ya se ve en la pantalla: así abre sin esperar), previo: el abono anulado que se registra de nuevo}
    */
   function nuevo(ctx, o) {
     o = o || {};
@@ -219,6 +220,7 @@
     var tasa = UI.campoDinero('Tasa del día', { decimales: 2, valor: p0.tasa || null, alCambiar: function () { if (rapido) rellenar(); else pasar(); pintar(); } });
     var fecha = UI.campoFecha('Fecha del pago', { valor: p0.fecha });
     var nota = UI.campoTexto('Nota (opcional)', { max: 200, valor: p0.nota, ejemplo: 'Ej.: pagó su socio', nota: 'Sale en el recibo del cliente.' });
+    var soporte = UI.envioSoporte(ctx, { formato: 'imagen', donde: 'el abono', alAgregar: function (t) { [cli, campo && campo.item()].concat(cartera).forEach(function (x) { if (x && (x.tercero_id || x.id) === t.id) x.telefono = t.telefono_whatsapp || ''; }); } });
     var atajos = h('div', { class: 'acciones cart-atajos' }), lista = h('div', { class: 'cart-lista' }), final = h('div', { class: 'cart-final', role: 'status' });
     tasa.nodo.classList.add('oculto');
     fecha.input.addEventListener('change', pintar); // la nota de la tasa depende de la fecha
@@ -226,7 +228,7 @@
     m.cuerpo.appendChild(h('div', { class: 'cart-abono' },
       h('div', { class: 'pila cart-a1' }, campo ? campo.nodo : null, quien, h('div', { class: 'campos' }, medio.nodo, valor.nodo, tasa.nodo), atajos),
       h('div', { class: 'pila cart-a2' }, lista, final),
-      h('div', { class: 'pila cart-a3' }, h('div', { class: 'campos' }, fecha.nodo, nota.nodo))));
+      h('div', { class: 'pila cart-a3' }, h('div', { class: 'campos' }, fecha.nodo, nota.nodo), soporte.nodo)));
     m.cuerpo.appendChild(msg);
     var guardar = UI.botonGuardar('Guardar abono', { accion: 'registrarAbono', datos: datos, antes: antes, msg: msg, alGuardar: guardado, alFallar: function (e) {
       if (e.code === 'RED' || e.code === 'AUTH' || !cli) return;
@@ -259,7 +261,8 @@
     /** t: {id, nombre} o null */
     function ponerCliente(t, deuda) {
       var c = deuda || (t ? cartera.filter(function (x) { return x.tercero_id === t.id; })[0] : null), suya = fijo || (!!cli && !!t && cli.id === t.id);
-      cli = t ? { id: t.id, nombre: t.nombre } : null;
+      cli = t ? { id: t.id, nombre: t.nombre, telefono: t.telefono !== undefined ? t.telefono : c ? c.telefono : undefined } : null; // sin teléfono todavía no se sabe si tiene
+      soporte.cliente(cli);
       facturas = c && c.facturas ? c.facturas.slice() : []; // ya vienen en el orden en que se pagan (ordenDeCobro_ en el servidor)
       aFavor = c ? U.num(c.a_favor) : 0;
       if (!facturas.some(function (f) { return f.id === elegida; })) {
@@ -352,15 +355,28 @@
     }
     function guardado(a, repetida) {
       if (!a) return recuperar();
+      var hecho = (repetida ? 'Este abono ya había quedado guardado; no se repitió. ' : '') + a.cliente + ' abonó ' + plata(a.monto_cop) + (usdtTxt(a) ? ' (' + usdtTxt(a) + ')' : '') + ' en ' + a.medio + (a.fecha === U.hoyISO() ? '.' : ' el ' + U.fecha(a.fecha) + '.');
+      var queda = a.saldo_cliente > 0 ? ['Queda debiendo ', h('b', null, plata(a.saldo_cliente))] : [h('b', null, 'No queda debiendo nada')];
+      var antiguo = a.caja_desde ? 'El pago es anterior al saldo inicial de ' + a.medio + ' (' + U.fecha(a.caja_desde) + '): baja la deuda, pero no cambia el saldo de la cuenta porque ese saldo ya lo incluía.' : '';
+      var ventanas = document.querySelectorAll('dialog[open]');
+      function otro() { nuevo(ctx, { alGuardar: o.alGuardar, alCambiar: o.alCambiar }); }
+      // Si cerró la ventana mientras guardaba no se le abre nada: solo se le dice. Tampoco se abre encima de un aviso que todavía no ha leído
+      if (soporte.valor() && !m.dlg.isConnected) ctx.avisar('ok', hecho + ' Falta enviarle el recibo: está en Cartera › Abonos.');
+      if (soporte.valor() && ventanas[ventanas.length - 1] === m.dlg) {
+        m.cerrar();
+        recibo(ctx, a, o.alCambiar, { aviso: { tipo: 'ok', texto: ['Abono guardado. ', hecho, ' ', queda, '.', a.a_favor_cliente > 0 ? ' Le quedan ' + plata(a.a_favor_cliente) + ' a favor.' : '', antiguo ? [h('br'), h('small', null, antiguo)] : ''] }, seguir: { texto: 'Registrar otro abono', clic: otro } });
+        if (o.alGuardar) o.alGuardar(a);
+        return;
+      }
       cerrarForma('Abono guardado');
-      m.cuerpo.appendChild(U.aviso('ok', (repetida ? 'Este abono ya había quedado guardado; no se repitió. ' : '') + a.cliente + ' abonó ' + plata(a.monto_cop) + (usdtTxt(a) ? ' (' + usdtTxt(a) + ')' : '') + ' en ' + a.medio + (a.fecha === U.hoyISO() ? '.' : ' el ' + U.fecha(a.fecha) + '.')));
-      m.cuerpo.appendChild(h('div', { class: 'cart-final' }, h('div', null, a.saldo_cliente > 0 ? ['Queda debiendo ', h('b', null, plata(a.saldo_cliente))] : h('b', null, 'No queda debiendo nada')), a.a_favor_cliente > 0 ? h('div', { class: 'positivo' }, 'A favor ', h('b', null, plata(a.a_favor_cliente))) : null));
-      if (a.caja_desde) m.cuerpo.appendChild(U.aviso('info', 'El pago es anterior al saldo inicial de ' + a.medio + ' (' + U.fecha(a.caja_desde) + '): baja la deuda, pero no cambia el saldo de la cuenta porque ese saldo ya lo incluía.'));
+      m.cuerpo.appendChild(U.aviso('ok', hecho));
+      m.cuerpo.appendChild(h('div', { class: 'cart-final' }, h('div', null, queda), a.a_favor_cliente > 0 ? h('div', { class: 'positivo' }, 'A favor ', h('b', null, plata(a.a_favor_cliente))) : null));
+      if (antiguo) m.cuerpo.appendChild(U.aviso('info', antiguo));
       if (a.aplicado.length) m.cuerpo.appendChild(h('p', { class: 'nota' }, 'Se aplicó a:'));
       m.cuerpo.appendChild(renglonesAplicado(ctx, a, o.alCambiar));
       m.pie.appendChild(boton('Listo', '', function () { m.cerrar(); }, 'listo'));
-      m.pie.appendChild(boton('Otro abono', '', function () { m.cerrar(); nuevo(ctx, { alGuardar: o.alGuardar, alCambiar: o.alCambiar }); }, 'otro'));
-      m.pie.appendChild(boton('Enviar recibo', 'btn-pri', function () { m.cerrar(); recibo(ctx, a, o.alCambiar); }, 'recibo'));
+      m.pie.appendChild(boton('Otro abono', '', function () { m.cerrar(); otro(); }, 'otro'));
+      m.pie.appendChild(boton('Enviar soporte (imagen)', 'btn-pri', function () { m.cerrar(); recibo(ctx, a, o.alCambiar); }, 'recibo'));
       if (o.alGuardar) o.alGuardar(a);
     }
     function cerrarForma(titulo) { U.vaciar(m.cuerpo); U.vaciar(m.pie); m.dlg.classList.add('cart-hecho'); titular(m, titulo); m.dlg.scrollTop = 0; }
@@ -392,7 +408,7 @@
         if (c) { ponerCliente({ id: c.tercero_id, nombre: c.nombre }); return null; }
         if (!o.cliente_id) throw new Error('Esa factura ya no debe nada. Cierre esta ventana y toque "Nuevo abono" para elegir el cliente.');
         if (o.deuda) { ponerCliente(cli, { facturas: [], a_favor: o.deuda.a_favor }); return null; } // ya no debe nada
-        return UI.terceros('').then(function (ts) { var t = ts.filter(function (x) { return x.id === o.cliente_id; })[0]; ponerCliente({ id: o.cliente_id, nombre: t ? t.nombre : 'El cliente' }); });
+        return UI.terceros('').then(function (ts) { var t = ts.filter(function (x) { return x.id === o.cliente_id; })[0]; ponerCliente({ id: o.cliente_id, nombre: t ? t.nombre : 'El cliente', telefono: t ? t.telefono_whatsapp || '' : undefined }); });
       }).then(null, function (e) {
         if (campo) { campo.esperar(false); campo.items(null, function () { U.vaciar(msg); traer(); }); }
         if (cli) return; // con lo que ya se veía se puede seguir: el servidor vuelve a revisar todo
@@ -845,7 +861,7 @@
     /** Sin cliente elegido (lo quitó mientras se guardaba algo) lo que se pone al día es la lista de los que deben. */
     function refrescar() { if (id) traer(); else inicio(); }
     ctx.releer = refrescar;
-    function abonar(factura) { nuevo(ctx, { cliente_id: id, venta_id: factura, deuda: { nombre: e.cliente.nombre, facturas: e.facturas, a_favor: e.a_favor }, alGuardar: refrescar, alCambiar: refrescar }); }
+    function abonar(factura) { nuevo(ctx, { cliente_id: id, venta_id: factura, deuda: { nombre: e.cliente.nombre, telefono: e.cliente.telefono_whatsapp || '', facturas: e.facturas, a_favor: e.a_favor }, alGuardar: refrescar, alCambiar: refrescar }); }
 
     function pintar() {
       var c = e.cliente, debe = e.saldo > 0, con = e.consignaciones;

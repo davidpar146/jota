@@ -14,6 +14,8 @@ const texto = async (l) => limpio(await l.first().innerText());
 const ventana = (p) => p.locator('dialog[open]').last();
 const boton = (l, nombre) => l.getByRole('button', { name: nombre });
 const cliente = (p) => p.getByRole('combobox', { name: /^Cliente/ }).first();
+/** Quedó guardada la venta: cierra la remisión, que se abre sola para enviarla. */
+const vendido = async (p) => { await p.locator('[data-venta-guardada]').waitFor(); await boton(ventana(p), 'Cerrar').click(); };
 
 /** Un cliente y varios equipos iguales con costo. Los crea el administrador. */
 async function preparar(t, nombre, telefono, ns, mas) {
@@ -65,7 +67,7 @@ module.exports = async ({ abrir, assert, foto }) => {
     assert.deepEqual({ precios: await precios(), pagos: await pagos() }, quedo);
     await foto(t, 'venta-retomada');
     await p.waitForFunction(() => !/Calculando/.test(document.querySelector('main').innerText)); // con los precios en camino pide esperar
-    await p.locator('.seg [data-id=credito]').click(); await boton(p, 'Guardar venta').click(); await p.getByText('Venta guardada').waitFor();
+    await p.locator('.seg [data-id=credito]').click(); await boton(p, 'Guardar venta').click(); await vendido(p);
     const v = (await t.api('listarVentas', { cliente_id: c.id })).ventas[0];
     assert.equal(v.equipos, 2);
 
@@ -143,7 +145,7 @@ module.exports = async ({ abrir, assert, foto }) => {
     assert.equal(await p.evaluate(() => document.activeElement.type), 'tel', 'el cursor ya está en el teléfono');
     await p.keyboard.type('3000000093'); await boton(ventana(p), 'Guardar').click(); await p.locator('dialog[open]').waitFor({ state: 'detached' }); await t.quieto();
     assert.equal(await boton(p.locator('main'), 'Agregar teléfono').count(), 0);
-    await p.evaluate(() => { window.open = (u) => { window.wa = u; return null; }; }); await p.locator('[data-accion=whatsapp]').first().click();
+    await p.evaluate(() => { window.open = (u) => { window.wa = u; return {}; }; }); await p.locator('[data-accion=whatsapp]').first().click();
     assert.match(await p.evaluate(() => window.wa), /^https:\/\/wa\.me\/573000000093\?text=Hola/);
     assert.ok(con.id); assert.equal(await t.desborda(), false);
   }
@@ -153,7 +155,7 @@ module.exports = async ({ abrir, assert, foto }) => {
     const t = await abrir({ rol: 'admin', movil: true }), p = t.page, oferta = p.locator('[data-borrador]');
     const { cliente: a, eqs } = await preparar(t, 'Diario Seis Prueba', '3000000096', [41, 42, 43, 44]), b = await t.api('guardarTercero', { nombre: 'Diario Ocho Prueba', tipo: 'cliente' });
     for (const x of [
-      { ruta: 'ventas/nueva?', de: 'cliente', eqs: eqs.slice(0, 2), fila: '.vta-linea', que: 'venta', guardar: async () => { await boton(p, 'Guardar venta').click(); await p.getByText('Venta guardada').waitFor(); } },
+      { ruta: 'ventas/nueva?', de: 'cliente', eqs: eqs.slice(0, 2), fila: '.vta-linea', que: 'venta', guardar: async () => { await boton(p, 'Guardar venta').click(); await vendido(p); } },
       { ruta: 'cartera/consignacion?tab=entregar&', de: 't', eqs: eqs.slice(2), fila: '.cs-elegido', que: 'entrega', guardar: async () => { await boton(p.locator('main'), 'Entregar').last().click(); await p.getByText(/Entrega C-\d+ registrada/).waitFor(); await p.keyboard.press('Escape'); } }
     ]) {
       const sigue = new RegExp('Tiene una ' + x.que + ' sin terminar: DIARIO SEIS PRUEBA, 1 equipo'), abrirCon = async (q) => { await t.ir('inicio/resumen'); await t.ir(x.ruta + q); };

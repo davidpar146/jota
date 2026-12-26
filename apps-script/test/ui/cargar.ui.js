@@ -77,7 +77,7 @@ module.exports = async ({ abrir, assert, foto }) => {
   assert.equal(await cel.desborda(), false);
   await foto(cel, 'revise celular');
   await p.click('[data-guardar-carga]');
-  await p.waitForFunction(() => /Se guardaron 1 cambio\./.test(document.querySelector('#app').innerText), null, { timeout: 20000 });
+  await p.waitForFunction(() => /Se guardó 1 cambio\./.test(document.querySelector('#app').innerText), null, { timeout: 20000 });
   assert.match(await revise(), /^Quedó para revisar \(1\)[\s\S]*ya quedó guardado/);
 
   const lleno = await conCambios([

@@ -87,7 +87,7 @@ module.exports = async ({ abrir, assert, foto }) => {
     assert.equal(await v.locator('[data-accion="anular"]').count(), 0);
     await foto(t, 'abono-celular'); await t.sano('El abono');
     await v.getByRole('button', { name: 'Ver o enviar recibo' }).click();
-    await t.dice(v, /De este abono se le devolvieron \$ 300\.000 el \d+-\w+-\d{4}/); await t.sano('El recibo'); await foto(t, 'recibo-celular');
+    await v.getByRole('img', { name: /De este abono se le devolvieron \$ 300\.000 el \d+-\w+-\d{4}/ }).waitFor(); await t.sano('El recibo'); await foto(t, 'recibo-celular');
     await v.getByRole('button', { name: 'Cerrar' }).click();
     await v.getByRole('button', { name: /^Ver el abono/ }).click(); await v.getByRole('button', { name: /^Ver la devolución/ }).click();
     await v.locator('[data-accion="anular"]').click();

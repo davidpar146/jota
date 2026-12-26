@@ -21,7 +21,8 @@
   function senas(e) { return [e.imei || e.serie, e.procedencia && e.procedencia !== 'nuevo' ? U.procTxt(e.procedencia) + (e.bateria_pct ? ' ' + e.bateria_pct + ' %' : '') : ''].filter(Boolean).join(' · '); }
   /** Días de la fecha a a la fecha b ('yyyy-mm-dd'). */
   function entre(a, b) { return Math.round((Date.parse(String(b).slice(0, 10)) - Date.parse(String(a).slice(0, 10))) / 86400000) || 0; }
-  function remision(ctx, id, alCambiar) { Docs.abrir(ctx, { tipo: 'remision', id: id, alCambiar: alCambiar || function () {} }); }
+  /** aviso: lo que se dice arriba al abrirla, cuando la venta acaba de quedar guardada. */
+  function remision(ctx, id, alCambiar, aviso) { Docs.abrir(ctx, { tipo: 'remision', id: id, alCambiar: alCambiar || function () {}, aviso: aviso }); }
   /** Un pago anterior al saldo inicial de la cuenta no la mueve: sin decirlo, parece que la app perdió esa plata. Solo le llega al administrador. */
   function notaCaja(v) {
     var a = v.abonos.filter(function (x) { return x.caja_desde; }), cuentas = a.map(function (x) { return x.medio + ' (' + U.fecha(x.caja_desde) + ')'; }).filter(function (x, i, l) { return l.indexOf(x) === i; });
@@ -59,7 +60,7 @@
     function ponerCliente(t) {
       st.cliente = t; st.info = null; sinInfo = false; st.base = null; st.margenTocado = !!st.margen;
       casMargen.poner(false); casFavor.poner(false); // eran decisiones para el cliente anterior
-      campoRecibe.cliente(t);
+      campoRecibe.cliente(t); aQuien();
       pintarCliente(); calcularVence();
       if (st.lineas.length) pedirPrecios(st.lineas); // cada cliente tiene su margen
       if (t) consultarDeuda(t);
@@ -303,6 +304,17 @@
     var campoRecibe = UI.campoRecibe({ alCambiar: function () { guardarBorrador(); } });
     var campoObs = UI.campoTexto('Observación (opcional)', { largo: true, max: 500, ejemplo: 'Dónde se entrega, accesorios…', nota: 'Sale en la remisión del cliente.', alCambiar: function () { guardarBorrador(); } });
 
+    // ---------- soporte por WhatsApp: la remisión en PDF
+    var soporte = UI.envioSoporte(ctx, { formato: 'PDF', donde: 'la factura', alCambiar: function () { guardarBorrador(); }, alAgregar: function (t) {
+      var antes = st.cliente, otras = ['margen_tipo', 'margen_valor', 'plazo_dias', 'nivel_precio', 'cupo_cop'].some(function (k) { return String(lleno(t[k])) !== String(lleno(antes[k])); });
+      Object.assign(antes, t); // es la misma ficha de la lista: al volver a elegirlo ya sale con su número
+      campoCliente.poner(t.id);
+      if (otras) { st.margenTocado = !!st.margen; if (st.lineas.length) pedirPrecios(st.lineas); consultarDeuda(antes); } // en esa misma ventana también se le cambia el margen, el plazo o el cupo: se piden otra vez, sin tocar lo que ya se decidió en esta venta
+      cambio();
+    } });
+    function lleno(x) { return x === undefined || x === null ? '' : x; }
+    function aQuien() { soporte.cliente(st.cliente ? { id: st.cliente.id, nombre: st.cliente.nombre, telefono: st.cliente.telefono_whatsapp || '' } : null); }
+
     function total() { return st.lineas.reduce(function (s, l) { return s + (l.precio || 0); }, 0); }
     /** Saldo a favor que se va a usar: a crédito lo aplica solo el servidor; de contado, si marcan la casilla. */
     function favor() { var f = st.info ? st.info.a_favor : 0; return st.tipo === 'credito' || casFavor.valor() ? Math.min(f, total()) : 0; }
@@ -439,7 +451,7 @@
       var pago = !pagos || (st.tipo !== 'contado' && !casAbono.valor()) ? [] : pagos.escrito().map(function (p) { return solo ? { medio_id: p.medio_id, tasa: p.tasa } : p; });
       U.store.set(BORRADOR, {
         usuario: ctx.usuario.email, cuando: U.ahoraISO(), cliente_id: st.cliente ? st.cliente.id : '', cliente: st.cliente ? st.cliente.nombre : '', fecha: campoFecha.valor(), tipo: st.tipo,
-        vence: st.venceAMano ? campoVence.valor() : '', observacion: campoObs.valor(), recibe: campoRecibe.valor(), margen: st.margen, guardar_margen: casMargen.valor(), pagos: pago, pago_a_mano: st.pagoAMano, usar_a_favor: casFavor.valor(),
+        vence: st.venceAMano ? campoVence.valor() : '', observacion: campoObs.valor(), recibe: campoRecibe.valor(), margen: st.margen, guardar_margen: casMargen.valor(), pagos: pago, pago_a_mano: st.pagoAMano, usar_a_favor: casFavor.valor(), sin_soporte: !soporte.valor(),
         lineas: st.lineas.map(function (l) { return { id: l.eq.id, precio: l.cotizando && !l.aMano ? null : l.precio, aMano: l.aMano, margen: l.margen }; }) // el que se está calculando puede ser todavía el de otro cliente
       });
     }
@@ -455,7 +467,7 @@
     }
     function retomar(b) {
       retomando = true;
-      campoFecha.poner(b.fecha || U.hoyISO()); campoObs.poner(b.observacion); campoRecibe.poner(b.recibe);
+      campoFecha.poner(b.fecha || U.hoyISO()); campoObs.poner(b.observacion); campoRecibe.poner(b.recibe); soporte.poner(!b.sin_soporte);
       st.margen = admin ? b.margen : null; st.margenTocado = !!st.margen;
       if (st.margen && margenUI) margenUI.poner(st.margen.tipo, st.margen.valor);
       segTipo.poner(b.tipo); ponerTipo(b.tipo);
@@ -485,6 +497,7 @@
 
     // ---------- después de guardar
     function listo(v, repetida) {
+      var enviar, siguiente;
       U.vaciar(root); window.scrollTo(0, 0);
       function otra() { if (location.hash.indexOf('?') >= 0) ctx.ir(ctx.sec, ctx.op); else Pantallas.S.ventaNueva(ctx); }
       if (!v) { // el guardado quedó, pero la respuesta se perdió con la señal
@@ -492,7 +505,14 @@
           h('div', { class: 'vta-listo-botones' }, h('button', { type: 'button', class: 'btn btn-pri btn-grande', onClick: function () { ctx.ir('ventas', 'facturas'); } }, 'Ver facturas'), h('button', { type: 'button', class: 'btn btn-grande', onClick: otra }, 'Otra venta'))));
         return;
       }
-      var enviar = h('button', { type: 'button', class: 'btn btn-pri btn-grande', onClick: function () { remision(ctx, v.id); } }, 'Enviar remisión');
+      function verRemision(aviso) { remision(ctx, v.id, function (x) { pintarEnvio(x.soporte_enviado); }, aviso); }
+      function pintarEnvio(ya) {
+        enviar.textContent = ya ? 'Soporte enviado ✓' : 'Enviar soporte por WhatsApp';
+        enviar.classList.toggle('btn-pri', !ya); siguiente.classList.toggle('btn-pri', ya); // con el soporte enviado, lo que sigue es otra venta
+      }
+      enviar = h('button', { type: 'button', class: 'btn btn-grande', 'data-enviar-soporte': '1', onClick: function () { verRemision(); } });
+      siguiente = h('button', { type: 'button', class: 'btn btn-grande', onClick: otra }, 'Otra venta');
+      pintarEnvio(false);
       root.appendChild(h('section', { class: 'card vta-listo', 'data-venta-guardada': v.id, role: 'status' },
         h('div', { class: 'vta-listo-ok' }, repetida ? 'Esta venta ya estaba guardada: no se repitió' : 'Venta guardada'),
         h('div', { class: 'vta-listo-num' }, h('small', null, 'Factura'), h('b', null, v.numero)),
@@ -503,9 +523,12 @@
         notaCaja(v),
         admin && v.utilidad !== '' ? h('div', null, ganancia(v.utilidad, v.costo_total)) : null,
         h('div', { class: 'vta-listo-botones' }, enviar,
-          h('button', { type: 'button', class: 'btn btn-grande', onClick: function () { abrir(ctx, v.id); } }, 'Ver factura'),
-          h('button', { type: 'button', class: 'btn btn-grande', onClick: otra }, 'Otra venta'))));
+          h('button', { type: 'button', class: 'btn btn-grande', onClick: function () { abrir(ctx, v.id); } }, 'Ver factura'), siguiente)));
       enviar.focus({ preventScroll: true });
+      if (!soporte.valor()) return;
+      // Si se fue a otra pantalla mientras guardaba, allá no se le abre nada: solo se le dice. Tampoco se abre encima de un aviso que todavía no ha leído
+      if (!root.isConnected) ctx.avisar('ok', 'Quedó guardada la factura ' + v.numero + ' de ' + v.cliente + '. Falta enviarle el soporte: está en Ventas › Facturas.');
+      else if (!document.querySelector('dialog[open]')) verRemision({ tipo: 'ok', texto: (repetida ? 'Esta venta ya estaba guardada: no se repitió.' : 'Venta guardada.') + ' Falta enviarle el soporte al cliente.' });
     }
 
     // ---------- armar la pantalla
@@ -517,7 +540,13 @@
       h('div', { class: 'vta-col' },
         h('section', { class: 'card pila' }, tituloLineas, zonaMargen, zonaLineas),
         h('section', { class: 'card pila' }, h('div', { class: 'vta-pago-cab' }, h('h2', { style: 'margin:0' }, 'Forma de pago'), segTipo.nodo), zonaCredito, casFavor.nodo, zonaPagos, btnTotal, campoRecibe.nodo, campoObs.nodo))));
-    root.appendChild(h('div', { class: 'barra-total vta-barra' }, msg, h('div', { class: 'vta-barra-txt' }, barTotal, barDet), guardar));
+    var barra = h('div', { class: 'barra-total vta-barra' }, msg, h('div', { class: 'vta-barra-txt' }, barTotal, barDet), guardar), tarjetaSoporte = h('section', { class: 'card' });
+    root.querySelector('.vta-col:last-child').appendChild(tarjetaSoporte); root.appendChild(barra);
+    // En el computador va al lado de "Guardar venta", siempre a la vista; en el celular esa barra taparía media pantalla y va al final del formulario
+    var ancha = window.matchMedia('(min-width: 981px)');
+    function ubicarSoporte() { if (ancha.matches) barra.insertBefore(soporte.nodo, guardar); else tarjetaSoporte.appendChild(soporte.nodo); tarjetaSoporte.hidden = ancha.matches; }
+    ubicarSoporte();
+    if (ancha.addEventListener) { ancha.addEventListener('change', ubicarSoporte); ctx.alSalir(function () { ancha.removeEventListener('change', ubicarSoporte); }); }
     pintarLineas(); calcularVence(); refrescar();
     ofrecerBorrador();
     var inventarioListo = traerInventario();
@@ -536,8 +565,8 @@
       if (campoCliente.item()) { ponerCliente(campoCliente.item()); refrescar(); }
     }
     campoCliente.listo.then(elDelEnlace, function (e) { if (vivo) { sinClientes = true; ctx.avisar('error', 'No se pudo traer la lista de clientes: ' + e.message); } });
-    // Los medios de pago y la tasa se van trayendo después, para que "Contado" abra de una vez.
-    Promise.all([inventarioListo, campoCliente.listo]).then(function () { if (vivo) { UI.medios().then(null, function () { /* se vuelve a pedir al pagar */ }); UI.tasa().then(null, function () { /* igual */ }); } }, function () { /* ya se mostró */ });
+    // Los medios de pago, la tasa y lo que hace el PDF se van trayendo después, para que "Contado" y la remisión abran de una vez.
+    Promise.all([inventarioListo, campoCliente.listo]).then(function () { if (vivo) { UI.medios().then(null, function () { /* se vuelve a pedir al pagar */ }); UI.tasa().then(null, function () { /* igual */ }); Docs.precargar(); } }, function () { /* ya se mostró */ });
     return inventarioListo.then(null, function () { /* ya se mostró */ });
   };
 

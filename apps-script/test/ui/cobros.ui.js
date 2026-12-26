@@ -14,7 +14,7 @@ module.exports = async ({ abrir, assert, foto }) => {
   async function entrar(rol, movil) {
     const t = await abrir({ rol, movil }), p = t.page;
     p.setDefaultTimeout(10000);
-    await p.evaluate(() => { window.abiertos = []; window.open = (u) => { abiertos.push(decodeURIComponent(u)); return null; }; });
+    await p.evaluate(() => { window.abiertos = []; window.open = (u) => { abiertos.push(decodeURIComponent(u)); return {}; }; });
     return Object.assign(t, {
       p, v: p.locator('dialog[open]').last(), fila: (nombre) => p.locator('.cart-cobrar tbody tr', { hasText: nombre }),
       lee: async (loc) => junto(await loc.innerText()),
