@@ -201,7 +201,7 @@ function celular(env, sesion, antes) {
   const win = { JOTA_CONFIG: { API_URL: 'https://servidor.ejemplo/exec' }, AbortController };
   const ctx = vm.createContext({
     window: win, AbortController, crypto: crypto.webcrypto,
-    U: { cop: (n) => '$' + String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '.'), store: { get: (k) => (guardado[k] ? JSON.parse(JSON.stringify(guardado[k])) : null), set: (k, v) => { guardado[k] = v; }, del: (k) => { delete guardado[k]; } } },
+    U: { hoyISO: () => HOY.slice(0, 10), cop: (n) => '$' + String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '.'), store: { get: (k) => (guardado[k] ? JSON.parse(JSON.stringify(guardado[k])) : null), set: (k, v) => { guardado[k] = v; }, del: (k) => { delete guardado[k]; } } },
     setTimeout: (f, ms) => { if (ms >= 60000) c.topes.push(ms); if (ms < 60000 || c.vence) setImmediate(f); return 0; }, clearTimeout: () => {},
     fetch: (url, o) => new Promise((bien, mal) => {
       const cuerpo = JSON.parse(o.body);

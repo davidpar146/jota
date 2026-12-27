@@ -30,7 +30,8 @@ async function abrir(opts) {
     },
     /** Abre una pantalla por su ruta de menú ("ventas/nueva?x=1") y espera a que cargue. */
     async ir(ruta) { await page.evaluate((r) => { location.hash = '#' + r; }, ruta); await t.quieto(); },
-    async quieto() { await page.waitForTimeout(150); await page.waitForFunction(() => !/Cargando…/.test(document.querySelector('#app').innerText), null, { timeout: 15000 }); await page.waitForTimeout(120); },
+    /** Terminó de cargar y de ponerse al día (con una ventana abierta, la pantalla espera a que la cierren). */
+    async quieto() { await page.waitForTimeout(150); await page.waitForFunction(() => !/Cargando…/.test(document.querySelector('#app').innerText) && (!document.querySelector('.actualizando') || document.querySelector('dialog[open]:not(.tapada)')), null, { timeout: 15000 }); await page.waitForTimeout(120); },
     /** Llama una acción del servidor con la sesión abierta. */
     api: (accion, data) => page.evaluate(([a, d]) => API.llamar(a, d), [accion, data || {}]),
     /** ¿La página se sale a lo ancho? (en celular no debe pasar) */

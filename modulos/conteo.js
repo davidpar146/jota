@@ -57,7 +57,6 @@
   }
   /** Bodegas y equipos de este momento. Sin red se sigue con lo último que cargó: al terminar, el servidor compara con el inventario de verdad. */
   function inventario() {
-    Pantallas.invalidar();
     return Promise.all([P.bodegas(), API.llamar('listarEquipos', {})]).then(function (r) {
       memoria = { bodegas: r[0], equipos: r[1].map(function (e) {
         return { id: e.id, imei: String(e.imei || e.serie || ''), imei2: e.imei2, serie: e.serie, eid: e.eid, producto: e.producto, color: e.color, bodega_id: e.bodega_id, bodega: e.bodega, estado: e.estado };
@@ -77,7 +76,6 @@
 
   function inicio(ctx, g) {
     if (g && ctx.params.b && ctx.params.b !== g.bodega_id) ctx.avisar('adv', 'Primero termine el conteo de ' + g.bodega + ' o toque "Empezar otro".');
-    Pantallas.invalidar();
     return Promise.all([P.bodegas(), API.llamar('listarConteos', {})]).then(function (r) {
       var root = U.vaciar(ctx.root);
       root.appendChild(g ? tarjetaSeguir(ctx, g) : tarjetaBodegas(ctx, r[0]));

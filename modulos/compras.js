@@ -82,23 +82,36 @@
     hecho = null;
     return h('div', { class: 'aviso ok cmp-hecho', role: 'status' }, h('span', null, x.texto), x.botones.length ? UI.acciones(x.botones) : null);
   }
-  /** "Cargando…", los datos y después la pantalla. */
-  function cargar(ctx, promesa, pintar) {
-    var listo = tomarHecho();
-    P.cargando(ctx.root);
-    if (listo) { ctx.root.insertBefore(listo, ctx.root.firstChild); window.scrollTo(0, 0); }
-    return promesa.then(function (r) {
+  /**
+   * "Cargando…", los datos (los trae pedir()) y después la pantalla: pintar(datos, e). e es lo que la persona ha escogido: {filtro, texto, ver (cuántas filas)}.
+   * Al ponerse al día sola se pinta otra vez con el mismo e, y todo queda como lo tenía.
+   */
+  function cargar(ctx, pedir, pintar) {
+    var listo = tomarHecho(), e = { filtro: '', texto: '', ver: 50 };
+    function armar(r) {
+      var campo = document.activeElement;
       U.vaciar(ctx.root);
       if (listo) ctx.root.appendChild(listo);
-      pintar(r);
-    }).then(null, function (e) { P.fallo(ctx, e); });
+      pintar(r, e);
+      if (ctx.root.contains(campo)) campo.focus({ preventScroll: true }); // el buscador es el mismo (ver buscador): puede seguir escribiendo
+    }
+    P.cargando(ctx.root);
+    if (listo) { ctx.root.insertBefore(listo, ctx.root.firstChild); window.scrollTo(0, 0); }
+    ctx.releer = function () { return pedir().then(armar); };
+    return pedir().then(armar).then(null, function (x) { P.fallo(ctx, x); });
   }
-  /** Tabla de a 50 filas. */
-  function listaLarga(cols, filas, opts) {
-    var caja = h('div'), cuantas = 50;
+  /** Buscador de una lista (e: ver cargar). */
+  function buscador(e, que, pintar) {
+    e.pintar = pintar;
+    e.buscar = e.buscar || UI.buscador(que, function (t) { e.texto = UI.norm(t); e.ver = 50; e.pintar(); });
+    return e.buscar.nodo;
+  }
+  /** Tabla de a 50 filas (e: ver cargar). */
+  function listaLarga(cols, filas, opts, e) {
+    var caja = h('div');
     (function pintar() {
-      U.vaciar(caja).appendChild(P.tabla(cols, filas.slice(0, cuantas), opts));
-      if (filas.length > cuantas) caja.appendChild(h('div', { class: 'mas' }, boton('Ver más (' + (filas.length - cuantas) + ')', function () { cuantas += 50; pintar(); })));
+      U.vaciar(caja).appendChild(P.tabla(cols, filas.slice(0, e.ver), opts));
+      if (filas.length > e.ver) caja.appendChild(h('div', { class: 'mas' }, boton('Ver más (' + (filas.length - e.ver) + ')', function () { e.ver += 50; pintar(); })));
     })();
     return caja;
   }
@@ -273,13 +286,13 @@
     return h('p', { class: 'cmp-balance' }, t, h('b', null, pesos(c.costo_cop)), dif ? [': ', h('b', { class: dif > 0 ? 'negativo' : 'positivo' }, pesos(Math.abs(dif)) + (dif > 0 ? ' más' : ' menos')), ' que el día en que ocurrió, por el cambio de la tasa.'] : ', lo mismo que el día en que ocurrió.');
   }
 
-  /** alCambiar(texto, botones) después de cada cambio guardado. */
-  function pagar(ctx, c, datos, alCambiar) {
+  /** alCambiar(texto, botones) después de cada cambio guardado. propia: ver U.modal. */
+  function pagar(ctx, c, datos, alCambiar, propia) {
     var campos = camposPago({ moneda: c.moneda, datos: datos, valor: c.pendiente, debe: function () { return c.pendiente; }, conFecha: true });
     var nota = UI.campoTexto('Nota', { ejemplo: 'Opcional: número de la transferencia', max: 200 });
     var favor = (datos.a_favor || []).filter(function (s) { return c.proveedor_id && s.proveedor_id === c.proveedor_id && s.moneda === c.moneda; })[0];
     var m = UI.formulario({
-      titulo: 'Pagar · ' + deudaTxt(c), texto: 'Guardar pago', accion: 'pagarProveedor',
+      titulo: 'Pagar · ' + deudaTxt(c), texto: 'Guardar pago', accion: 'pagarProveedor', propia: propia,
       cuerpo: [favor ? avisoFavor(favor, 'Usarlos aquí', function () { m.cerrar(); usarSobrante(ctx, favor, datos, alCambiar, c.id); }) : null, parrafo('Falta ' + dinero(c.pendiente, c.moneda) + (c.moneda === 'USDT' ? ': a la tasa de hoy (' + tasaTxt(datos.tasa) + ') son ' + pesos(c.pendiente_cop) : '') + '. Puede pagar todo o una parte.', 'cmp-guia'), campos.nodo, nota.nodo],
       datos: function () { var d = campos.valor(); UI.falta(d.monto > c.pendiente, 'Solo falta ' + dinero(c.pendiente, c.moneda) + '.'); d.cxp_id = c.id; d.nota = nota.valor(); return d; },
       alGuardar: function (r) {
@@ -430,7 +443,7 @@
   }
   /** Ventana con toda la historia de una deuda. o, si la abre otra pantalla: {alCambiar(texto, botones) (en vez de recargar esta), botones (de más, como en UI.acciones)} */
   function verDeuda(ctx, c, datos, o) {
-    var m = U.modal(deudaTxt(c));
+    var m = U.modal(deudaTxt(c), { propia: !!o }); // o: la abre conDeuda, que la acaba de traer
     function alCambiar(texto, botones) { m.cerrar(); if (o && o.alCambiar) o.alCambiar(texto, botones); else seguir(ctx, texto, botones); }
     m.cuerpo.appendChild(h('div', { class: 'cmp-cab' }, h('b', null, c.proveedor || 'Sin proveedor'), estadoDeuda(c)));
     m.cuerpo.appendChild(historia(c, datos, accionesHistoria(ctx, c, datos, alCambiar)));
@@ -450,12 +463,15 @@
   /** Para las pantallas que solo saben el id de una deuda: la trae y sigue con hacer(deuda, datos). titulo: el de la ventana mientras llega. */
   function conDeuda(ctx, id, titulo, hacer) {
     if (!ctx.admin) return null;
-    var m = U.modal(titulo || 'Por pagar');
+    var m = U.modal(titulo || 'Por pagar', { propia: true });
     (function traer() {
       U.vaciar(m.cuerpo).appendChild(h('div', { class: 'vacio' }, 'Cargando…'));
+      function esa(datos) { return datos.cuentas.filter(function (x) { return x.id === id; })[0]; }
       UI.leer('listarPorPagar', { estado: 'todas' }).then(function (datos) {
+        return esa(datos) ? datos : API.llamar('listarPorPagar', { estado: 'todas' }, { sirve: 3000 }); // con lo que se leyó hace un rato no basta para decir que no está: la pudo dejar el otro hace un momento
+      }).then(function (datos) {
         if (!m.dlg.open) return; // la cerró antes de que llegara
-        var c = datos.cuentas.filter(function (x) { return x.id === id; })[0];
+        var c = esa(datos);
         m.cerrar();
         if (c) hacer(c, datos); else ctx.avisar('adv', 'Esa deuda ya no aparece en Compras › Por pagar.');
       }, function (e) {
@@ -574,9 +590,10 @@
   }
 
   Pantallas.S.flete = function (ctx) {
-    return cargar(ctx, Promise.all([UI.leer('listarPorPagar', { estado: 'todas' }), UI.leer('listarPedidos')]), function (r) {
+    var q = ctx.params, conVentana = q.p || q.equipos || q.nuevo; // llega de otra pantalla con el pedido o los equipos ya escogidos
+    return cargar(ctx, function () { return Promise.all([UI.leer('listarPorPagar', { estado: 'todas' }), UI.leer('listarPedidos')]); }, function (r, e) {
       var datos = r[0], pedidos = r[1], lista = datos.cuentas.filter(esCosto).reverse(), vivas = lista.filter(function (c) { return c.estado !== 'anulada'; }), porPagar = vivas.filter(debe);
-      var suma = { USDT: 0, COP: 0, hoy: 0 }, zona = h('section', { class: 'card tabla cmp-deudas' }), texto = '';
+      var suma = { USDT: 0, COP: 0, hoy: 0 }, zona = h('section', { class: 'card tabla cmp-deudas' });
       porPagar.forEach(function (c) { suma[c.moneda] += c.pendiente; suma.hoy += c.pendiente_cop; });
       function nuevo(mas) { return formFlete(ctx, Object.assign({ datos: datos, pedidos: pedidos, alCambiar: function (t, b) { seguir(ctx, t, b, ['compras', 'flete']); } }, mas || {})); }
       ctx.root.appendChild(h('div', { class: 'cmp-barra' }, boton('Registrar flete u otro costo', function () { nuevo(); }, 'btn-pri', 'nuevo-flete')));
@@ -585,24 +602,24 @@
           P.kpi('Fletes y costos por pagar', cuantos(porPagar.length, 'pendiente', 'pendientes'), [suma.USDT ? usdtTxt(redondo(suma.USDT, 'USDT')) : '', suma.COP ? pesos(suma.COP) : ''].filter(Boolean).join(' y ')),
           P.kpi('En pesos, a la tasa de hoy', pesos(suma.hoy), 'Tasa ' + tasaTxt(datos.tasa))));
       }
-      var filtro = chips('Ver', [{ id: 'todos', texto: 'Todos', n: vivas.length }, { id: 'debe', texto: 'Por pagar', n: porPagar.length }, { id: 'pagado', texto: 'Pagados', n: vivas.length - porPagar.length }].concat(lista.length > vivas.length ? [{ id: 'anulado', texto: 'Anulados', n: lista.length - vivas.length }] : []), 'todos', pintar);
+      var filtro = chips('Ver', [{ id: 'todos', texto: 'Todos', n: vivas.length }, { id: 'debe', texto: 'Por pagar', n: porPagar.length }, { id: 'pagado', texto: 'Pagados', n: vivas.length - porPagar.length }].concat(lista.length > vivas.length ? [{ id: 'anulado', texto: 'Anulados', n: lista.length - vivas.length }] : []), e.filtro || 'todos', function (v) { e.filtro = v; e.ver = 50; pintar(); });
       function visibles() {
         var f = filtro.valor();
         return lista.filter(function (c) {
           return (f === 'anulado' ? c.estado === 'anulada' : c.estado !== 'anulada' && (f === 'todos' || debe(c) === (f === 'debe'))) &&
-            texto.split(' ').every(function (p) { return UI.norm([conceptoTxt(c), c.proveedor, c.pedido_numero, c.equipos_texto, c.nota].join(' ')).indexOf(p) >= 0; });
+            e.texto.split(' ').every(function (p) { return UI.norm([conceptoTxt(c), c.proveedor, c.pedido_numero, c.equipos_texto, c.nota].join(' ')).indexOf(p) >= 0; });
         });
       }
       function pintar() {
         var v = visibles();
         U.vaciar(zona).appendChild(P.titulo('Fletes y otros costos · ' + v.length, 'fletes', function () { return [hojaDeudas(visibles(), 'Fletes'), hojaPagos(visibles())]; }));
-        zona.appendChild(listaLarga(columnasDeudas(ctx, datos, true), v, { clic: function (c) { verDeuda(ctx, c, datos); }, vacio: lista.length ? 'Ninguno coincide.' : 'Todavía no hay fletes. Toque "Registrar flete u otro costo" cuando le cobren uno: se reparte en partes iguales entre los equipos.' }));
+        zona.appendChild(listaLarga(columnasDeudas(ctx, datos, true), v, { clic: function (c) { verDeuda(ctx, c, datos); }, vacio: lista.length ? 'Ninguno coincide.' : 'Todavía no hay fletes. Toque "Registrar flete u otro costo" cuando le cobren uno: se reparte en partes iguales entre los equipos.' }, e));
       }
-      ctx.root.appendChild(h('div', { class: 'cmp-filtros' }, UI.buscador('Buscar por pedido, transportadora o nota', function (t) { texto = UI.norm(t); pintar(); }).nodo, filtro.nodo));
+      ctx.root.appendChild(h('div', { class: 'cmp-filtros' }, buscador(e, 'Buscar por pedido, transportadora o nota', pintar), filtro.nodo));
       ctx.root.appendChild(zona);
       pintar();
-      var q = ctx.params;
-      if (q.p || q.equipos || q.nuevo) { // llega de otra pantalla con el pedido o los equipos ya escogidos
+      if (conVentana) {
+        conVentana = '';
         ctx.ir('compras', 'flete', {}, true);
         ctx.params = {};
         nuevo({ pedido: q.p ? pedidos.filter(function (p) { return p.id === q.p; })[0] : null, equipos_ids: q.equipos ? q.equipos.split(',') : null });
@@ -612,14 +629,14 @@
 
   // ---------- cuentas por pagar ----------
   Pantallas.S.porpagar = function (ctx) {
-    var q = ctx.params, estado = q.estado || (q.d || q.pago ? 'todas' : 'pendiente');
-    return cargar(ctx, UI.leer('listarPorPagar', estado === 'pendiente' ? {} : { estado: estado }), function (datos) {
-      var lista = datos.cuentas, prov = q.t || '', texto = '', zona = h('section', { class: 'card tabla cmp-deudas' });
+    var q = ctx.params, estado = q.estado || (q.d || q.pago ? 'todas' : 'pendiente'), prov = q.t || '';
+    return cargar(ctx, function () { return UI.leer('listarPorPagar', estado === 'pendiente' ? {} : { estado: estado }); }, function (datos, e) {
+      var lista = datos.cuentas, zona = h('section', { class: 'card tabla cmp-deudas' });
       if (estado !== 'pendiente') lista = lista.slice().reverse(); // lo pagado interesa de lo más nuevo a lo más viejo
       function alCambiar(t, b) { seguir(ctx, t, b); }
       ctx.root.appendChild(h('div', { class: 'cmp-barra' },
         UI.segmento('Ver', [{ id: 'pendiente', texto: 'Lo que debo' }, { id: 'pagada', texto: 'Pagadas' }, { id: 'todas', texto: 'Todas' }], { valor: estado, alCambiar: function (v) { ctx.ir('compras', 'porpagar', v === 'pendiente' ? {} : { estado: v }); } }).nodo,
-        boton('Anotar una deuda', function () { formDeuda(ctx, null, datos, alCambiar, { proveedor_id: prov }); }, '', 'nueva-deuda')));
+        boton('Anotar una deuda', function () { formDeuda(ctx, null, datos, alCambiar, { proveedor_id: filtro.valor().replace(/^-$/, '') }); }, '', 'nueva-deuda')));
       ctx.root.appendChild(h('div', { class: 'kpis cmp-kpis' },
         P.kpi('Debe en USDT', usdtTxt(datos.pendiente_usdt), 'hoy son ' + pesos(datos.total_cop - datos.pendiente_cop)),
         P.kpi('Debe en pesos', pesos(datos.pendiente_cop)),
@@ -633,14 +650,14 @@
         if (debe(c)) { por[k][c.moneda] += c.pendiente; por[k].hoy += c.pendiente_cop; }
         por[k].n++;
       });
-      if (prov && !por[prov]) prov = '';
       provs.sort(function (a, b) { return b.hoy - a.hoy || b.n - a.n; });
-      var filtro = chips('Proveedor', [{ id: '', texto: 'Todos', n: lista.length }].concat(provs.slice(0, 8).map(function (p) {
+      var filtro = chips('Proveedor', [{ id: '', texto: 'Todos', n: lista.length }].concat(provs.filter(function (p, i) { return i < 8 || p.id === prov; }).map(function (p) {
         return { id: p.id, texto: p.texto, n: [p.USDT ? usdtTxt(redondo(p.USDT, 'USDT')) : '', p.COP ? pesos(p.COP) : ''].filter(Boolean).join(' + ') || p.n };
-      })), prov, function (v) { prov = v; pintar(); });
+      })), por[prov] ? prov : '', function (v) { prov = v; e.ver = 50; pintar(); }); // el del enlace puede no salir todavía en lo de antes: no se borra, y queda puesto al ponerse al día
       function visibles() {
+        var f = filtro.valor();
         return lista.filter(function (c) {
-          return (!prov || (c.proveedor_id || '-') === prov) && texto.split(' ').every(function (p) { return UI.norm([conceptoTxt(c), c.proveedor, c.pedido_numero, c.equipos_texto, c.nota, c.gasto ? 'gasto ' + c.gasto.categoria : ''].join(' ')).indexOf(p) >= 0; });
+          return (!f || (c.proveedor_id || '-') === f) && e.texto.split(' ').every(function (p) { return UI.norm([conceptoTxt(c), c.proveedor, c.pedido_numero, c.equipos_texto, c.nota, c.gasto ? 'gasto ' + c.gasto.categoria : ''].join(' ')).indexOf(p) >= 0; });
         });
       }
       function pintar() {
@@ -649,15 +666,15 @@
         zona.appendChild(listaLarga(columnasDeudas(ctx, datos), v, {
           clic: function (c) { verDeuda(ctx, c, datos); }, claseFila: function (c) { return c.estado === 'anulada' ? 'cmp-nula' : ''; },
           vacio: lista.length ? 'Ninguna coincide.' : estado === 'pagada' ? 'Todavía no hay deudas pagadas.' : 'No se debe nada. Los pedidos, los fletes y los gastos sin pagar aparecen aquí solos; lo demás se agrega con "Anotar una deuda".'
-        }));
+        }, e));
       }
-      ctx.root.appendChild(h('div', { class: 'cmp-filtros' }, UI.buscador('Buscar por proveedor, pedido o concepto', function (t) { texto = UI.norm(t); pintar(); }).nodo, provs.length > 1 ? filtro.nodo : null));
+      ctx.root.appendChild(h('div', { class: 'cmp-filtros' }, buscador(e, 'Buscar por proveedor, pedido o concepto', pintar), provs.length > 1 ? filtro.nodo : null));
       ctx.root.appendChild(zona);
       pintar();
       if (q.d || q.pago) { // enlace directo a una deuda (o a la de un pago)
         var c = datos.cuentas.filter(function (x) { return x.id === q.d || x.pagos.some(function (p) { return p.id === q.pago; }); })[0];
         if (c) verDeuda(ctx, c, datos);
-        ctx.params = { estado: 'todas' };
+        ctx.params = q = { estado: 'todas' };
         ctx.ir('compras', 'porpagar', ctx.params, true);
       }
     });
@@ -666,16 +683,17 @@
   // ---------- pedidos ----------
   Pantallas.S.pedidos = function (ctx) {
     var q = ctx.params;
-    if (q.editar) return cargar(ctx, UI.leer('getPedido', { id: q.editar }), function (p) { formPedido(ctx, p); });
+    function de(id) { return function () { return UI.leer('getPedido', { id: id }); }; }
+    if (q.editar) return cargar(ctx, de(q.editar), function (p) { formPedido(ctx, p); });
     if (q.nuevo) { var listo = tomarHecho(); U.vaciar(ctx.root); if (listo) ctx.root.appendChild(listo); formPedido(ctx, null); return Promise.resolve(); }
-    if (q.p) return cargar(ctx, UI.leer('getPedido', { id: q.p }), function (p) { verPedido(ctx, p); });
-    return cargar(ctx, UI.leer('listarPedidos', { estado: 'todos' }), function (l) { listaPedidos(ctx, l); });
+    if (q.p) return cargar(ctx, de(q.p), function (p, e) { verPedido(ctx, p, e); });
+    return cargar(ctx, function () { return UI.leer('listarPedidos', { estado: 'todos' }); }, function (l, e) { listaPedidos(ctx, l, e); });
   };
 
   function porLlegar(p) { return p.estado === 'abierto' || p.estado === 'recibido parcial'; }
   function llegaTxt(p) { return p.fecha_estimada && porLlegar(p) ? (p.fecha_estimada < U.hoyISO() ? ' · debía llegar el ' : ' · llega el ') + U.fecha(p.fecha_estimada) : ''; }
-  function listaPedidos(ctx, lista) {
-    var texto = '', zona = h('section', { class: 'card tabla cmp-pedidos' });
+  function listaPedidos(ctx, lista, e) {
+    var zona = h('section', { class: 'card tabla cmp-pedidos' });
     var FILTROS = {
       llegar: porLlegar, pagar: function (p) { return p.estado !== 'anulado' && p.pendiente > 0; },
       todos: function (p) { return p.estado !== 'anulado'; }, anulados: function (p) { return p.estado === 'anulado'; }
@@ -695,9 +713,9 @@
         P.kpi('Flete y otros costos por pagar', pesos(otros), 'a la tasa de hoy')));
     }
     var filtro = chips('Ver', [{ id: 'todos', texto: 'Todos', n: cuenta('todos') }, { id: 'llegar', texto: 'Por llegar', n: cuenta('llegar') }, { id: 'pagar', texto: 'Por pagar', n: cuenta('pagar') }]
-      .concat(cuenta('anulados') ? [{ id: 'anulados', texto: 'Anulados', n: cuenta('anulados') }] : []), 'todos', pintar);
+      .concat(cuenta('anulados') ? [{ id: 'anulados', texto: 'Anulados', n: cuenta('anulados') }] : []), e.filtro || 'todos', function (v) { e.filtro = v; e.ver = 50; pintar(); });
     function visibles() {
-      return lista.filter(FILTROS[filtro.valor()]).filter(function (p) { var t = UI.norm([p.numero, p.proveedor, p.productos, p.nota].join(' ')); return texto.split(' ').every(function (x) { return t.indexOf(x) >= 0; }); });
+      return lista.filter(FILTROS[filtro.valor()]).filter(function (p) { var t = UI.norm([p.numero, p.proveedor, p.productos, p.nota].join(' ')); return e.texto.split(' ').every(function (x) { return t.indexOf(x) >= 0; }); });
     }
     function pintar() {
       var v = visibles();
@@ -716,15 +734,15 @@
         { t: 'Falta', n: true, v: function (p) { return p.estado === 'anulado' ? '' : p.pendiente ? doble(h('b', null, dinero(p.pendiente, p.moneda)), p.moneda === 'USDT' ? 'hoy ' + pesos(p.pendiente_cop) : '') : doble(U.sem('verde', 'Pagado'), p.pagado > p.total ? 'sobran ' + dinero(redondo(p.pagado - p.total, p.moneda), p.moneda) : ''); } },
         { t: 'Estado', v: function (p) { return h('span', { class: 'cmp-doble' }, h('span', null, estadoPedido(p)), p.otros_pendiente_cop ? h('small', null, 'falta pagar flete: ' + pesos(p.otros_pendiente_cop)) : null); } }
       ], v, { clic: function (p) { ctx.ir('compras', 'pedidos', { p: p.id }); }, claseFila: function (p) { return p.estado === 'anulado' ? 'cmp-nula' : ''; },
-        vacio: lista.length ? 'Ninguno coincide.' : 'Todavía no hay pedidos. Toque "Nuevo pedido" para anotar lo que le pidió a un proveedor: después la app le dice qué falta por llegar y por pagar.' }));
+        vacio: lista.length ? 'Ninguno coincide.' : 'Todavía no hay pedidos. Toque "Nuevo pedido" para anotar lo que le pidió a un proveedor: después la app le dice qué falta por llegar y por pagar.' }, e));
     }
-    ctx.root.appendChild(h('div', { class: 'cmp-filtros' }, UI.buscador('Buscar por número, proveedor o producto', function (t) { texto = UI.norm(t); pintar(); }).nodo, filtro.nodo));
+    ctx.root.appendChild(h('div', { class: 'cmp-filtros' }, buscador(e, 'Buscar por número, proveedor o producto', pintar), filtro.nodo));
     ctx.root.appendChild(zona);
     pintar();
   }
 
   /** Todo lo de un pedido: qué pidió y qué ha llegado, la plata paso a paso y cuánto cuesta cada equipo. */
-  function verPedido(ctx, p) {
+  function verPedido(ctx, p, visto) {
     var usdt = p.moneda === 'USDT', anulado = p.estado === 'anulado', vivas = p.lineas.filter(function (l) { return !l.anulada; }), faltan = p.unidades - p.recibidas, sigue = p.cuentas.filter(debe)[0], merc = p.cuentas.filter(esMercancia)[0], conFlete = p.costos.adicionales_cop ? 'con flete' : 'todavía sin flete';
     function alCambiar(t, b) { seguir(ctx, t, b); }
     function ir(op, params) { return function () { ctx.ir('compras', op, params); }; }
@@ -733,7 +751,7 @@
       h('div', { class: 'cmp-cab' }, h('h2', null, 'Pedido ' + p.numero + ' · ' + p.proveedor), h('div', { class: 'cmp-chips' }, estadoPedido(p), anulado ? null : p.pendiente ? U.sem('amarillo', p.pagado ? 'Falta pagar una parte' : 'Sin pagar') : sigue ? U.sem('amarillo', 'Falta pagar ' + conceptoTxt(sigue).toLowerCase()) : U.sem('verde', 'Pagado'))),
       parrafo('Pedido el ' + U.fecha(p.fecha) + llegaTxt(p) + (p.nota ? ' · ' + p.nota : '')),
       anulado ? null : h('div', { class: 'cmp-acciones' }, UI.acciones([
-        sigue ? { id: 'pagar', texto: 'Pagar ' + conceptoTxt(sigue).toLowerCase(), clase: 'btn-pri', clic: function () { pagar(ctx, sigue, p, alCambiar); } } : null,
+        sigue ? { id: 'pagar', de: sigue.id, texto: 'Pagar ' + conceptoTxt(sigue).toLowerCase(), clase: 'btn-pri', clic: function () { pagar(ctx, sigue, p, alCambiar); } } : null,
         faltan > 0 && p.estado !== 'cerrado' ? { id: 'recibir', texto: 'Recibir equipos', clase: sigue ? '' : 'btn-pri', clic: ir('lote', { p: p.id }) } : null,
         { id: 'flete', texto: 'Agregar flete', clic: function () { formFlete(ctx, { datos: p, pedido: p, alCambiar: alCambiar }); } },
         { id: 'editar', texto: 'Editar', clic: ir('pedidos', { editar: p.id }) },
@@ -753,7 +771,7 @@
     p.cuentas.forEach(function (c) {
       var bs = botonesDeuda(ctx, c, p, alCambiar).filter(Boolean);
       if (c === sigue) bs[0].clase = ''; // ya tiene su botón destacado arriba
-      plata.appendChild(h('div', { class: 'cmp-deuda' },
+      plata.appendChild(h('div', { class: 'cmp-deuda', 'data-id': c.id },
         h('div', { class: 'cmp-cab' }, h('h3', null, conceptoTxt(c) + (c.proveedor && c.proveedor_id !== p.proveedor_id ? ' · ' + c.proveedor : '')), estadoDeuda(c)),
         historia(c, p, accionesHistoria(ctx, c, p, alCambiar)), balance(c), c.nota && !esMercancia(c) ? parrafo('Nota: ' + c.nota) : null, bs.length ? UI.acciones(bs) : null));
     });
@@ -775,7 +793,7 @@
       { t: 'Estado', v: function (e) { return U.estadoTxt(e.estado); } },
       { t: 'Costo total', n: true, v: function (e) { return e.costo_total ? doble(pesos(e.costo_total), e.costo_estimado ? 'estimado' : '') : 'Sin costo'; } },
       { t: '', cls: 'cmp-botones', v: function (e) { return UI.acciones([{ id: 'desvincular', texto: 'Quitar del pedido', aria: 'Quitar ' + e.imei + ' del pedido', clic: function () { desvincular(p, e, alCambiar); } }]); } }
-    ], p.equipos, { clic: function (e) { abrirFicha(ctx, e); } }));
+    ], p.equipos, { clic: function (e) { abrirFicha(ctx, e); } }, visto));
     ctx.root.appendChild(h('div', { class: 'cmp-detalle' }, pedido, plata, llegaron));
   }
   function cerrarPedido(ctx, p, alCambiar) {
@@ -880,7 +898,7 @@
   /** Formulario en una sola página. p: el pedido que se edita, o null si es nuevo. */
   function formPedido(ctx, p) {
     ctx.releer = function () { /* el pedido que está escribiendo no se vuelve a pintar porque no se pudo crear el proveedor */ };
-    var previo = p ? null : U.store.get(BORRADOR), hayPrevio = !!previo && previo.lineas.some(function (l) { return l.producto || l.valor; });
+    var previo = p ? null : U.store.get(BORRADOR), hayPrevio = !!previo && previo.lineas.some(function (l) { return l.producto || l.valor; }), esta = (hayPrevio && previo.de) || API.nuevaOp(); // esta: la marca de este pedido en su borrador
     var ini = p ? { proveedor_id: p.proveedor_id, fecha: p.fecha, moneda: p.moneda, numero: p.numero, nota: p.nota, fecha_estimada: p.fecha_estimada } : hayPrevio ? previo : { proveedor_id: ctx.params.t || '', moneda: 'USDT' };
     var merc = p ? p.cuentas.filter(esMercancia)[0] : null, conPagos = !!merc && merc.pagos.length > 0, datos = p, productos = [], renglones = [], listo = false;
 
@@ -1003,7 +1021,7 @@
     function guardarBorrador() {
       if (p || !listo) return;
       U.store.set(BORRADOR, {
-        proveedor_id: prov.valor(), fecha: fecha.valor(), moneda: moneda.valor(), tasa: tasa.escrita(), numero: numero.valor(), nota: nota.valor(), fecha_estimada: llega.valor(),
+        de: esta, proveedor_id: prov.valor(), fecha: fecha.valor(), moneda: moneda.valor(), tasa: tasa.escrita(), numero: numero.valor(), nota: nota.valor(), fecha_estimada: llega.valor(),
         lineas: renglones.map(function (r) { var x = r.prod.item() || {}; return { producto_id: x.id, producto: x.producto, modelo: x.modelo, capacidad: x.capacidad, color: x.color, categoria: x.categoria, nuevo: x.nuevo, cantidad: r.cant.valor(), valor: r.valor.valor() }; })
       });
     }
@@ -1038,7 +1056,7 @@
         return d;
       },
       alGuardar: function (r) {
-        if (!p) U.store.del(BORRADOR);
+        if (!p && (U.store.get(BORRADOR) || {}).de === esta) U.store.del(BORRADOR); // si mientras se guardaba salió y empezó otro, lo guardado ya es de ese
         listo = false; // que ningún evento tardío vuelva a guardar el borrador
         var pagado = !p && r.pagado ? ' ' + pagoTxt(r.cuentas[0].pagos[0], r.moneda) + '.' : '';
         seguir(ctx, 'Pedido ' + r.numero + ' guardado: ' + equiposTxt(r.unidades) + ' por ' + dinero(r.total, r.moneda) + '.' + pagado + (p ? '' : ' Cuando lleguen los equipos, toque "Recibir equipos".'),
@@ -1184,7 +1202,7 @@
   window.Compras = {
     elegirPedido: elegirPedido, campoCosto: campoCosto, proponer: proponer,
     /** Ventana para pagar una deuda. o: {titulo (mientras llega), alCambiar(texto, botones) después de guardar}. Solo administrador. */
-    pagar: function (ctx, id, o) { return conDeuda(ctx, id, o.titulo, function (c, datos) { if (debe(c)) pagar(ctx, c, datos, o.alCambiar); else verDeuda(ctx, c, datos, o); }); },
+    pagar: function (ctx, id, o) { return conDeuda(ctx, id, o.titulo, function (c, datos) { if (debe(c)) pagar(ctx, c, datos, o.alCambiar, true); else verDeuda(ctx, c, datos, o); }); },
     /** Ventana de una deuda: su historia, pagarla, corregirla y anularla. o: {titulo, alCambiar(texto, botones), botones (de más, como en UI.acciones)}. Solo administrador. */
     deuda: function (ctx, id, o) { return conDeuda(ctx, id, o.titulo, function (c, datos) { verDeuda(ctx, c, datos, o); }); }
   };

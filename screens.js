@@ -3,21 +3,16 @@
 (function () {
   'use strict';
   var h = U.h;
-  var cache = { bodegas: null };
 
-  function invalidar() { cache.bodegas = null; }
   function bodegas() {
-    if (cache.bodegas) return Promise.resolve(cache.bodegas);
-    return API.llamar('listarBodegas').then(function (l) {
-      cache.bodegas = (l || []).filter(function (b) { return !(b.activa === false || b.activa === 'FALSE'); });
-      return cache.bodegas;
-    });
+    return API.llamar('listarBodegas', {}, { sirve: Math.max(120000, UI.deLaVisita()) }).then(function (l) { return (l || []).filter(function (b) { return !(b.activa === false || b.activa === 'FALSE'); }); });
   }
   function esConsig(b) { return String(b.tipo || '').toLowerCase().indexOf('consig') === 0; }
 
   function cargando(root) { U.vaciar(root).appendChild(h('div', { class: 'card vacio' }, 'Cargando…')); }
   function fallo(ctx, e) {
-    U.vaciar(ctx.root).appendChild(h('div', { class: 'card pila' }, U.aviso('error', e.message || 'Ocurrió un error.'),
+    var guardado = ctx.root.querySelector('.aviso.ok'); // lo que acaba de guardar se sigue diciendo: si no, parecería que no quedó y lo haría otra vez
+    U.vaciar(ctx.root).appendChild(h('div', { class: 'card pila', 'data-fallo': '1' }, guardado, U.aviso('error', e.message || 'Ocurrió un error.'),
       h('div', null, h('button', { type: 'button', class: 'btn', onClick: function () { ctx.recargar(); } }, 'Intentar de nuevo'))));
   }
 
@@ -28,7 +23,7 @@
     var tbody = h('tbody');
     if (!filas.length) tbody.appendChild(h('tr', null, h('td', { colspan: cols.length, class: 'vacio' }, opts.vacio || 'No hay datos.')));
     filas.forEach(function (f) {
-      var tr = h('tr', { class: (opts.clic ? 'clic ' : '') + (opts.claseFila ? opts.claseFila(f) : '') });
+      var tr = h('tr', { 'data-fila': (f && f.id) || null, class: (opts.clic ? 'clic ' : '') + (opts.claseFila ? opts.claseFila(f) : '') });
       if (opts.clic) {
         tr.addEventListener('click', function (ev) { if (ev.target.closest('button,a,select,input')) return; opts.clic(f); });
         tr.tabIndex = 0;
@@ -49,13 +44,37 @@
     return h('div', { class: 'kpi' }, h('div', { class: 'l' }, label), h('div', { class: 'v' }, valor), nota ? h('div', { class: 'n' }, nota) : null);
   }
   function campo(etiqueta, control) { return h('label', { class: 'campo' }, etiqueta, control); }
+  /**
+   * Llena una lista desplegable con [{id, nombre}] y deja elegida `valor`. Sin `valor` la pone al día en su sitio: sigue elegida la que tenía.
+   * Si esa ya no viene, se deja: no pasa sola a otra bodega, y al guardar el servidor dice que ya no está.
+   */
+  function ponerOpciones(sel, l, valor) {
+    var tenia = sel.options[sel.selectedIndex], vacia = sel.options[0] && !sel.options[0].value ? sel.options[0] : null, va = valor || (tenia ? tenia.value : '');
+    U.vaciar(sel);
+    if (vacia) sel.appendChild(vacia);
+    l.forEach(function (x) { sel.appendChild(h('option', { value: x.id, selected: x.id === va }, x.nombre)); });
+    if (!valor && tenia && tenia.value !== sel.value) { sel.appendChild(tenia); tenia.selected = true; }
+  }
+  /**
+   * Los que estaban marcados y otra persona vendió, entregó o movió mientras tanto ya se desmarcaron: se dice cuáles encima de `nodo` (la barra de abajo, que siempre está a la vista).
+   * Se va con el siguiente toque, no con lo que siga leyendo el lector o la cámara. donde: 'para trasladar', 'en servicio técnico'…
+   */
+  function desmarcados(ctx, nodo, l, donde) {
+    var n = l.length;
+    if (!n) return;
+    var a = nodo.parentNode.insertBefore(U.aviso('adv', (n === 1 ? 'Se desmarcó un equipo que ya no está ' : 'Se desmarcaron ' + n + ' equipos que ya no están ') + donde + ': ' +
+      l.slice(0, 5).map(function (e) { return e.producto + ' (' + e.imei + ')'; }).join(', ') + (n > 5 ? ' y ' + (n - 5) + ' más' : '') + '.'), nodo);
+    ctx.root.addEventListener('click', function () { a.remove(); }, { once: true, capture: true });
+  }
+  /** Se agrega al decir que un equipo no está, si la lista es de antes: pudo llegar hace un momento. */
+  var DE_ANTES = ' Esta lista es de hace un rato: busque otra vez cuando se actualice.';
   /** Exportar a Excel. armar() → [{nombre, encabezados, filas}] con números sin formato. */
   var SEM_TXT = { rojo: 'Rojo', amarillo: 'Amarillo', verde: 'Al día' };
   function semTxt(s) { return SEM_TXT[s] || s || ''; }
   function nv(v) { return v === null || v === undefined || v === '' ? '' : (isNaN(Number(v)) ? v : Number(v)); }
   function btnExportar(base, armar) {
     return h('button', { type: 'button', class: 'btn btn-peq', 'data-exportar': base, onClick: function () {
-      try { XLSX_JOTA.descargar('JOTA_' + base + '_' + U.hoyISO() + '.xlsx', armar()); }
+      try { XLSX_JOTA.descargar('JOTA_' + base + '_' + U.hoyISO() + U.deAntes() + '.xlsx', armar()); }
       catch (e) { alert('No se pudo exportar: ' + e.message); }
     } }, '⬇ Exportar a Excel');
   }
@@ -152,7 +171,7 @@
       valor.input.focus();
     }
     function historialTasa() {
-      var m = U.modal('Historial de la tasa USDT');
+      var m = U.modal('Historial de la tasa USDT', { propia: true });
       m.cuerpo.appendChild(h('div', { class: 'vacio' }, 'Cargando…'));
       (function traer() { API.llamar('getTasa').then(function (r) {
         U.vaciar(m.cuerpo).appendChild(h('div', { style: 'overflow-x:auto' }, tabla([
@@ -277,7 +296,7 @@
       var kf = f.familia;
       fams[kf] = fams[kf] || { familia: kf, categoria: f.categoria, orden: f.orden, grupos: {} };
       var kg = f.nombre + '|' + f.capacidad + '|' + (f.usado ? 'u' : 'n');
-      var g = fams[kf].grupos[kg] = fams[kf].grupos[kg] || { nombre: f.nombre, capacidad: f.capacidad, usado: f.usado, equipos: [] };
+      var g = fams[kf].grupos[kg] = fams[kf].grupos[kg] || { clave: kf + '|' + kg, nombre: f.nombre, capacidad: f.capacidad, usado: f.usado, equipos: [] };
       g.equipos.push(e);
     });
     var cont = h('div', { class: 'familias' });
@@ -312,7 +331,7 @@
       if (!abierta && colores.length > 3) lineaColores.appendChild(h('span', { class: 'tm-mas' }, '+' + (colores.length - 3) + ' más'));
     }
     var btn = h('button', { type: 'button', class: 'tm-flecha', 'aria-expanded': 'false', 'aria-label': (n === 1 ? 'Ver el equipo de ' : 'Ver los ' + n + ' equipos de ') + g.nombre + ' ' + g.capacidad }, '▾');
-    var tarjeta = h('article', { class: 'tm' },
+    var tarjeta = h('article', { class: 'tm', 'data-modelo': g.clave },
       h('div', { class: 'tm-cab' },
         h('div', null, h('div', { class: 'tm-nombre' }, g.nombre),
           h('div', { class: 'tm-chips' }, g.capacidad ? h('span', { class: 'tm-cap' }, g.capacidad.replace(/(\d)(GB|TB)/, '$1 $2')) : null, g.usado ? h('span', { class: 'tm-usado' }, 'Usado') : null)),
@@ -344,8 +363,15 @@
       }
     }
     btn.addEventListener('click', alternar);
+    tarjeta.alternar = alternar;
     pintarColores();
     return tarjeta;
+  }
+  /** Vuelve a pintar el resumen dejando abiertos los modelos que la persona había abierto. */
+  function conAbiertos(zona, pintar) {
+    var clave = function (t) { return t.getAttribute('data-modelo'); }, abiertos = Array.prototype.map.call(zona.querySelectorAll('.tm.abierta'), clave);
+    pintar();
+    Array.prototype.forEach.call(zona.querySelectorAll('.tm'), function (t) { if (abiertos.indexOf(clave(t)) >= 0) t.alternar(); });
   }
   function tarjetaResumen(lista, admin, tituloTxt, abrir) {
     var res = resumirEquipos(lista);
@@ -369,12 +395,21 @@
   S.inventario = function (ctx) {
     cargando(ctx.root);
     var porBodega = ctx.op === 'bodega';
-    return Promise.all([bodegas(), API.llamar('listarEquipos', {})]).then(function (r) {
-      var bods = r[0], equipos = r[1] || [];
+    function traer() { return Promise.all([bodegas(), API.llamar('listarEquipos', {})]); }
+    return traer().then(function (r) {
+      var bods, equipos, cuenta;
+      function poner(x) {
+        bods = x[0]; equipos = x[1] || []; cuenta = {};
+        equipos.forEach(function (e) { cuenta[e.bodega_id] = (cuenta[e.bodega_id] || 0) + 1; });
+      }
+      poner(r);
       var st = { bodega: porBodega ? (ctx.params.b || (bods.filter(function (b) { return !esConsig(b); })[0] || bods[0] || {}).id) : (ctx.params.b || ''), categoria: ctx.params.cat || '', texto: ctx.params.q || '', estado: ctx.params.e || '', limite: 100, resumen: ctx.params.resumen !== '0' };
       var root = U.vaciar(ctx.root);
+      var vivo = true;
+      ctx.alSalir(function () { vivo = false; });
       /** Lo que se está viendo queda en la dirección: al cambiar algo en una ficha, o al volver "atrás", la lista sigue filtrada igual. */
       function recordar() {
+        if (!vivo) return; // se fue con el cursor en el buscador: el navegador avisa ese cambio cuando la dirección ya es la de otra pantalla
         var p = {};
         if (st.bodega) p.b = st.bodega;
         if (st.categoria) p.cat = st.categoria;
@@ -388,8 +423,6 @@
       var bus = campoImei('Buscar un equipo por IMEI o serie', '', function (c) { buscarYMostrar(ctx, c, msgBus); if (document.activeElement === bus.input) bus.input.select(); }, 'Buscar'); // el siguiente que lea el lector lo reemplaza
       root.appendChild(h('section', { class: 'card pila' }, bus.nodo, msgBus));
 
-      var cuenta = {};
-      equipos.forEach(function (e) { cuenta[e.bodega_id] = (cuenta[e.bodega_id] || 0) + 1; });
       var chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filtrar por bodega' });
       var chipsCat = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filtrar por categoría' });
       root.appendChild(chips);
@@ -449,7 +482,7 @@
           return !st.texto || tienePalabras(e, st.texto);
         });
         var b = bods.filter(function (x) { return x.id === st.bodega; })[0];
-        var nombreFiltro = (st.categoria ? st.categoria + ' · ' : '') + (b ? b.nombre : 'Todas las ubicaciones');
+        var nombreFiltro = (st.categoria ? st.categoria + ' · ' : '') + (b ? b.nombre : st.bodega ? 'Esa bodega no aparece' : 'Todas las ubicaciones');
         U.vaciar(zonaRes);
         if (b && window.Conteo) zonaRes.appendChild(Conteo.linea(ctx, b));
         if (st.resumen) zonaRes.appendChild(tarjetaResumen(fil, ctx.admin, nombreFiltro, function (e) { Equipos.ficha(ctx, e); }));
@@ -478,6 +511,9 @@
       }
       pintarChips();
       pintarTabla();
+      ctx.releer = function () {
+        return traer().then(function (x) { poner(x); pintarChips(); conAbiertos(zonaRes, pintarTabla); });
+      };
     }, function (e) { fallo(ctx, e); });
   };
 
@@ -494,32 +530,34 @@
       var msg = h('div', { class: 'mensajes', 'aria-live': 'assertive' });
       function movible(e) { return e.estado === 'disponible' || e.estado === 'reparacion'; }
       function marcados() { return Object.keys(sel).map(function (k) { return sel[k]; }); }
-      ctx.vigilarCambios(function () { return marcados().length > 1; });
+      ctx.vigilarCambios(function () { return marcados().length > 1 || esperando; }); // esperando: ya tocó Trasladar, y sale apenas llegue la lista de ahora
 
       // --- agregar por IMEI (escáner, lector o a mano) ---
       function marcarEquipo(eq) {
         if (sel[eq.imei]) return 'ya está marcado';
         if (!movible(eq)) return 'está ' + U.estadoTxt(eq.estado).toLowerCase() + '; no se puede trasladar aquí';
-        var local = todos.filter(function (x) { return x.imei === eq.imei; })[0];
-        sel[eq.imei] = local || eq;
+        if (todos.indexOf(eq) < 0) todos = todos.filter(function (x) { return x.imei !== eq.imei; }).concat([eq]); // lo contestó el servidor: la lista es de hace un rato
+        sel[eq.imei] = eq;
         return null;
       }
       function deCodigo(c) { return todos.filter(function (x) { return UI.esSuyo(x, c); })[0]; }
-      function buscarYMarcar(codigo) {
+      /** deAntes: la lista es la de antes, y para decir que uno no se puede primero se pregunta. */
+      function buscarYMarcar(codigo, deAntes) {
         var v = U.validarCodigo(codigo);
         if (!v.ok) return Promise.resolve({ error: v.msg });
-        var local = deCodigo(v.codigo);
-        var pr = local ? Promise.resolve(local) : API.llamar('buscarImei', { imei: v.codigo });
-        return pr.then(function (eq) {
+        var local = deCodigo(v.codigo), busca = local && (!deAntes || movible(local)) ? null : msg.appendChild(U.aviso('info', 'Buscando ' + UI.codigo(v.codigo) + '…'));
+        function ya() { if (busca) busca.remove(); }
+        return (busca ? API.llamar('buscarImei', { imei: v.codigo }) : Promise.resolve(local)).then(function (eq) {
+          ya();
           if (!eq) return { error: v.codigo + ': no existe' };
           var p = marcarEquipo(eq);
           return p ? { error: eq.imei + ': ' + p } : { ok: eq };
-        }, function (e) { return { error: v.codigo + ': ' + e.message }; });
+        }, function (e) { ya(); return { error: v.codigo + ': ' + e.message }; });
       }
       var ci = campoImei('Escanee o escriba un IMEI para marcarlo', '', function (c) {
         U.vaciar(msg);
         ci.input.value = ''; ci.input.focus(); // mientras este se busca, el lector ya puede leer el siguiente
-        buscarYMarcar(c).then(function (x) {
+        buscarYMarcar(c, U.deAntes()).then(function (x) {
           if (x.error) {
             U.pitido(true); msg.appendChild(U.aviso('adv', x.error.replace(/\.$/, '') + '.'));
             if (!ci.input.value) { ci.input.value = c; ci.input.select(); }
@@ -527,20 +565,26 @@
           pintarTodo();
         });
       }, 'Marcar', function () { // la cámara queda abierta: se marcan varios, uno tras otro
+        var deAntes = U.deAntes(); // con la cámara abierta la pantalla no se pone al día sola, y diría que no está uno que acaba de llegar
+        if (deAntes) alDia().then(function () { deAntes = ''; }, function () { /* sigue siendo la de antes: ya lo dice arriba */ });
         UI.escanear({ titulo: 'Escanear para trasladar', equipo: deCodigo, escribir: function () { ci.input.focus(); }, alLeer: function (c) {
           var eq = deCodigo(c), p = eq ? marcarEquipo(eq) : 'no está en el inventario. Revise si ya se vendió';
           U.pitido(!!p); U.vaciar(msg);
           if (!p) pintarTodo();
-          return { tipo: p ? 'adv' : 'ok', texto: p ? (eq ? eq.producto + ' (' + eq.imei + ') ' : 'El equipo ' + UI.codigo(c) + ' ') + p + '.' : 'Marcado: ' + eq.producto + ' (' + eq.imei + ').', van: marcados().length };
+          return { tipo: p ? 'adv' : 'ok', texto: p ? (eq ? eq.producto + ' (' + eq.imei + ') ' : 'El equipo ' + UI.codigo(c) + ' ') + p + '.' + (deAntes && !(eq && movible(eq)) ? DE_ANTES : '') : 'Marcado: ' + eq.producto + ' (' + eq.imei + ').', van: marcados().length };
         } });
       });
       var area = h('textarea', { rows: 4, placeholder: 'Un IMEI por línea. También sirve lo copiado de un chat o de una hoja, con el modelo al lado.', 'aria-label': 'Pegar varios IMEI' });
       var bPegar = h('button', { type: 'button', class: 'btn', onClick: function () {
         var cods = UI.codigosPegados(area.value) || String(area.value).split(/[\s,;]+/).filter(Boolean);
         if (!cods.length) return;
+        var malos = [], n = 0, deAntes = U.deAntes(), espera = U.aviso('info', 'Trayendo lo último…');
         bPegar.disabled = true; U.vaciar(msg);
-        var malos = [], n = 0;
-        cods.reduce(function (pr, c) { return pr.then(function () { return buscarYMarcar(c).then(function (x) { if (x.error) malos.push(x.error); else n++; }); }); }, Promise.resolve()).then(function () {
+        if (deAntes) msg.appendChild(espera);
+        (deAntes ? alDia().then(function () { deAntes = ''; }, function () { /* no llegó: se pregunta por cada uno */ }) : Promise.resolve()).then(function () {
+          espera.remove();
+          return cods.reduce(function (pr, c) { return pr.then(function () { return buscarYMarcar(c, deAntes).then(function (x) { if (x.error) malos.push(x.error); else n++; }); }); }, Promise.resolve());
+        }).then(function () {
           bPegar.disabled = false;
           if (n) msg.appendChild(U.aviso('ok', 'Marcados ' + n + (n === 1 ? ' equipo.' : ' equipos.')));
           if (malos.length) msg.appendChild(U.aviso('adv', 'No se marcaron: ' + malos.join(' · ')));
@@ -630,9 +674,16 @@
         dest.value = antes; if (dest.value !== antes) dest.value = '';
       }
       opcionesDestino();
-      var bd = {};
+      var bd = {}, esperando = false;
       var btn = UI.botonGuardar('Trasladar', { accion: function (d) { return d.imeis ? 'trasladarEquipos' : 'trasladarEquipo'; }, msg: msg, quieto: function () { return []; /* mientras tanto se pueden marcar los que siguen */ }, datos: datosTraslado, antes: function (d) {
-        return !d.imeis || U.confirmar('Trasladar ' + d.imeis.length + ' equipos', '¿Pasar ' + d.imeis.length + ' equipos a ' + bd.nombre + '? Se trasladan todos o ninguno.', 'Sí, trasladar');
+        var espera = null;
+        if (U.deAntes()) { esperando = true; btn.decir('Trayendo lo último…'); espera = alDia(); } // con la lista de antes se espera la de ahora: lo que ya no esté se desmarca, y se dice bien de dónde salió cada uno
+        return Promise.resolve(espera).then(function () {
+          esperando = false;
+          if (!msg.isConnected) return false; // salió sin guardar: ni se manda ni se le pregunta encima de otra pantalla
+          if (!(d.imeis || [d.imei]).every(function (i) { return sel[i]; })) { setTimeout(pintarBarra, 0); return false; }
+          return !d.imeis || U.confirmar('Trasladar ' + d.imeis.length + ' equipos', '¿Pasar ' + d.imeis.length + ' equipos a ' + bd.nombre + '? Se trasladan todos o ninguno.', 'Sí, trasladar', false, true);
+        }, function (e) { esperando = false; pintarBarra(); throw e; });
       }, alGuardar: trasladados, alFallar: noTrasladados });
       btn.setAttribute('data-trasladar', '1'); btn.disabled = true;
       var resumenSel = h('div', { class: 'barra-txt' });
@@ -649,7 +700,7 @@
           resumenSel.appendChild(h('strong', null, n + (n === 1 ? ' equipo marcado' : ' equipos marcados')));
           resumenSel.appendChild(h('span', { class: 'barra-det' }, ' · ' + ks.slice(0, 2).map(function (k) { return porMod[k] + ' × ' + k; }).join(' · ') + (ks.length > 2 ? ' · +' + (ks.length - 2) + ' modelos' : '')));
         }
-        if (!btn.guardando) btn.disabled = !n;
+        if (!btn.guardando && !esperando) btn.disabled = !n;
         btn.decir(n ? 'Trasladar ' + n : 'Trasladar');
         barra.classList.toggle('activa', n > 0);
       }
@@ -672,12 +723,20 @@
       function traerListas() {
         return Promise.all([bodegas(), API.llamar('listarEquipos', {})]).then(function (x) {
           bods = x[0]; propias = bods.filter(function (b) { return !esConsig(b); }); todos = x[1] || [];
+          if (!propias.some(function (b) { return b.id === st.bodega; })) st.bodega = '';
           Object.keys(sel).forEach(function (k) { var e = todos.filter(function (x) { return x.imei === k; })[0]; if (e && movible(e)) sel[k] = e; else delete sel[k]; });
           opcionesDestino(); pintarTodo(); pintarHechos();
         });
       }
+      function alDia() {
+        var antes = marcados();
+        return traerListas().then(function () {
+          desmarcados(ctx, msg, antes.filter(function (e) { return !sel[e.imei]; }), 'para trasladar');
+        });
+      }
+      ctx.releer = alDia;
       function trasladados(r) {
-        invalidar(); U.pitido(false);
+        U.pitido(false);
         var res = r.equipos ? r : { cantidad: 1, destino: r.bodega, equipos: [r] }, origen = {}, grupos = {}, orden = [];
         marcados().concat(todos).forEach(function (e) { if (!origen[e.imei]) origen[e.imei] = e.bodega; });
         res.equipos.forEach(function (eq) {
@@ -698,7 +757,6 @@
         pintarBarra(); U.pitido(true);
         if (e.code === 'RED' || e.code === 'AUTH') return;
         var antes = marcados().length;
-        invalidar();
         traerListas().then(function () {
           var quedan = marcados().length;
           if (quedan && quedan < antes) msg.appendChild(U.aviso('info', (antes - quedan === 1 ? 'Ese ya no está marcado.' : 'Esos ya no están marcados.') + ' Para pasar ' + (quedan === 1 ? 'el que queda' : 'los otros ' + quedan) + ', toque Trasladar otra vez.'));
@@ -727,16 +785,16 @@
       root.appendChild(h('p', { class: 'nota' }, (ctx.admin ? 'Todo traslado queda en la bitácora.' : 'Todo traslado queda en la bitácora y el administrador recibe un aviso.') + ' Se trasladan entre bodegas propias. Para dejarle equipos a un cliente en consignación, vaya a Cartera › Consignación.'));
       pintarTodo(); pintarHechos();
       // Desde la ficha de un equipo llega con ?imei=…
-      if (ctx.params.imei) buscarYMarcar(ctx.params.imei).then(function (x) { if (x.ok) { st.soloSel = true; } else msg.appendChild(U.aviso('adv', x.error + '.')); pintarTodo(); });
+      if (ctx.params.imei) buscarYMarcar(ctx.params.imei, U.deAntes()).then(function (x) { if (x.ok) { st.soloSel = true; } else msg.appendChild(U.aviso('adv', x.error + '.')); pintarTodo(); });
     }, function (e) { fallo(ctx, e); });
   };
 
   // ---------- BODEGAS (admin) ----------
   S.bodegas = function (ctx) {
     cargando(ctx.root);
-    return Promise.all([bodegas(), UI.terceros('cliente')]).then(function (r) {
-      var nomCli = {}, root = U.vaciar(ctx.root), msg = h('div', { class: 'mensajes' });
-      r[1].forEach(function (c) { nomCli[c.id] = c.nombre; });
+    function traer() { return Promise.all([bodegas(), UI.terceros('cliente')]); }
+    return traer().then(function (r) {
+      var nomCli = {}, root = U.vaciar(ctx.root), msg = h('div', { class: 'mensajes' }), lista = h('div');
       function hecho(texto) { ctx.recargar(); ctx.avisar('ok', texto); }
       // Solo se crean las propias: la de consignación aparece sola al entregarle equipos a un cliente.
       var nombre = UI.campoTexto('Nombre', { max: 60, ejemplo: 'Ej.: BODEGA CENTRO' });
@@ -765,29 +823,38 @@
         quitar.setAttribute('data-eliminar', b.id); quitar.setAttribute('aria-label', 'Eliminar ' + b.nombre);
         return quitar;
       }
-      root.appendChild(h('section', { class: 'card tabla' }, h('h2', null, 'Bodegas activas'), msg, tabla([
-        { t: 'Nombre', v: function (b) { return b.nombre; }, prin: true },
-        { t: 'Tipo', v: function (b) { return !esConsig(b) ? 'Propia' : 'En consignación' + (nomCli[b.tercero_id] ? ' · la tiene ' + nomCli[b.tercero_id] : ''); } },
-        { t: 'Unidades', v: function (b) { return U.entero(b.unidades); }, n: true },
-        { t: 'Último conteo', v: function (b) { return window.Conteo ? Conteo.texto(b) : ''; } },
-        { t: '', v: accion }
-      ], r[0]), h('p', { class: 'nota' }, 'Para eliminar una bodega, primero traslade sus equipos. Las de consignación se crean solas al entregarle equipos a un cliente (Cartera › Consignación).')));
+      root.appendChild(h('section', { class: 'card tabla' }, h('h2', null, 'Bodegas activas'), msg, lista,
+        h('p', { class: 'nota' }, 'Para eliminar una bodega, primero traslade sus equipos. Las de consignación se crean solas al entregarle equipos a un cliente (Cartera › Consignación).')));
+      function pintar(x) {
+        x[1].forEach(function (c) { nomCli[c.id] = c.nombre; });
+        U.vaciar(lista).appendChild(tabla([
+          { t: 'Nombre', v: function (b) { return b.nombre; }, prin: true },
+          { t: 'Tipo', v: function (b) { return !esConsig(b) ? 'Propia' : 'En consignación' + (nomCli[b.tercero_id] ? ' · la tiene ' + nomCli[b.tercero_id] : ''); } },
+          { t: 'Unidades', v: function (b) { return U.entero(b.unidades); }, n: true },
+          { t: 'Último conteo', v: function (b) { return window.Conteo ? Conteo.texto(b) : ''; } },
+          { t: '', v: accion }
+        ], x[0]));
+      }
+      pintar(r);
+      ctx.releer = function () { return traer().then(pintar); }; // el nombre que esté escribiendo sigue ahí
     }, function (e) { fallo(ctx, e); });
   };
 
   // ---------- RECEPCIÓN ----------
   var recibidos = [];
+  /** Lo que usan las dos recepciones: las bodegas propias, los equipos (de ahí salen los productos que ya existen) y los proveedores. */
+  function paraRecibir(ctx) {
+    return Promise.all([bodegas(), API.llamar('listarEquipos', {}), ctx.admin ? UI.terceros('proveedor') : []]).then(function (r) {
+      return { bodegas: r[0].filter(function (b) { return !esConsig(b); }), equipos: r[1] || [], proveedores: r[2] || [] };
+    });
+  }
+  /** Lo que se sugiere al escribir el producto. nombres: {nombre: 1} */
+  function sugerir(dl, nombres) { U.vaciar(dl); Object.keys(nombres).sort().forEach(function (p) { dl.appendChild(h('option', { value: p })); }); }
   function recepVacia() { return { producto: '', capacidad: '', color: '', procedencia: 'nuevo', bodega: '', proveedor: '' }; }
   var recepPrev = recepVacia();
   S.recepcion = function (ctx) {
     cargando(ctx.root);
-    var pedidos = [bodegas(), API.llamar('listarEquipos', {})];
-    if (ctx.admin) pedidos.push(UI.terceros('proveedor'));
-    return Promise.all(pedidos).then(function (r) {
-      var bods = r[0].filter(function (b) { return !esConsig(b); });
-      var productos = {};
-      (r[1] || []).forEach(function (e) { if (e.producto) productos[e.producto] = 1; });
-      var provs = r[2] || [];
+    return paraRecibir(ctx).then(function (r) {
       var root = U.vaciar(ctx.root);
       var msg = h('div', { class: 'mensajes', 'aria-live': 'assertive' });
       var confirmarDudoso = '';
@@ -821,16 +888,23 @@
       });
 
       var imei = h('input', { type: 'text', class: 'imei-input', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'Escanee o escriba el IMEI', 'aria-label': 'IMEI leído' });
-      var dl = h('datalist', { id: 'jota-productos' }, Object.keys(productos).sort().map(function (p) { return h('option', { value: p }); }));
+      var dl = h('datalist', { id: 'jota-productos' });
       var prod = h('input', { type: 'text', list: 'jota-productos', placeholder: 'Ej.: IPHONE 17', value: recepPrev.producto, autocomplete: 'off' });
       var cap = h('input', { type: 'text', placeholder: 'Ej.: 256GB', value: recepPrev.capacidad });
       var color = h('input', { type: 'text', placeholder: 'Ej.: NEGRO', value: recepPrev.color });
       var proc = h('select', null, Object.keys(U.PROC).map(function (k) { return h('option', { value: k, selected: recepPrev.procedencia === k }, U.PROC[k]); }));
       var bat = h('input', { type: 'number', min: '0', max: '100', inputmode: 'numeric', placeholder: '100' });
-      var bod = h('select', null, bods.map(function (b) { return h('option', { value: b.id, selected: recepPrev.bodega === b.id }, b.nombre); }));
+      var bod = h('select');
       var nota = h('input', { type: 'text', placeholder: 'Opcional' });
       var costo = ctx.admin && window.Compras ? Compras.campoCosto({ etiqueta: 'Costo (solo usted lo ve)' }) : null;
-      var prov = ctx.admin ? h('select', null, h('option', { value: '' }, 'Sin proveedor'), provs.map(function (p) { return h('option', { value: p.id, selected: recepPrev.proveedor === p.id }, p.nombre); })) : null;
+      var prov = ctx.admin ? h('select', null, h('option', { value: '' }, 'Sin proveedor')) : null;
+      function ponerListas(x, antes) {
+        var productos = {};
+        x.equipos.forEach(function (e) { if (e.producto) productos[e.producto] = 1; });
+        sugerir(dl, productos); ponerOpciones(bod, x.bodegas, antes.bodega); if (prov) ponerOpciones(prov, x.proveedores, antes.proveedor);
+      }
+      ponerListas(r, recepPrev);
+      ctx.ponerAlDia = function () { return paraRecibir(ctx).then(function (x) { ponerListas(x, {}); }); }; // lo escrito y la fila no se tocan
       /** Mientras registra uno se puede leer el que sigue, pero no escribir lo que al terminar se deja en blanco ni cambiar de pedido. */
       function deEste() { return [bat, nota].concat(costo ? costo.nodo : [], pedido ? pedido.nodo : []); }
       var btn = UI.botonGuardar('Registrar equipo', { accion: 'recibirEquipo', msg: msg, quieto: deEste, datos: datosEquipo, alGuardar: registrado, alFallar: noRegistrado });
@@ -989,7 +1063,6 @@
       function registrado(eq) {
         var x = actual, linea = pedido && pedido.linea(), falta;
         eq = eq || { imei: x.codigo, producto: x.datos.producto_texto || prod.value.trim(), bodega: bod.options[bod.selectedIndex].text }; // quedó, pero la respuesta se perdió en la red
-        invalidar();
         U.pitido(false);
         falta = linea && linea.id === x.datos.pedido_linea_id ? ' ' + pedido.recibidos(1) : '';
         recepPrev = { producto: prod.value.trim(), capacidad: cap.value.trim(), color: color.value.trim(), procedencia: proc.value, bodega: bod.value, proveedor: prov ? prov.value : '', linea: pedido && pedido.linea() ? pedido.linea().id : '' };
@@ -1041,42 +1114,52 @@
   };
 
   // ---------- RECEPCIÓN POR LOTE (misma referencia, solo cambian los datos de cada caja) ----------
+  var sacarDelLote = null; // sacar() del último lote que se abrió: pudo salir y volver mientras se guardaba
   var CAMPOS_CAJA = [['imei', 'IMEI 1'], ['imei2', 'IMEI 2'], ['serie', 'Serial'], ['eid', 'EID'], ['upc', 'UPC']];
   S.lote = function (ctx) {
     cargando(ctx.root);
-    var pedidos = [bodegas(), API.llamar('listarEquipos', {})];
-    if (ctx.admin) pedidos.push(UI.terceros('proveedor'));
-    return Promise.all(pedidos).then(function (r) {
-      var bods = r[0].filter(function (b) { return !esConsig(b); });
-      var equipos = r[1] || [];
-      var provs = r[2] || [];
-      var modelos = {}, porUpc = {};
-      equipos.forEach(function (e) {
-        if (e.modelo) modelos[e.modelo] = 1; else if (e.producto) modelos[e.producto] = 1;
-        if (e.upc && !porUpc[e.upc]) porUpc[e.upc] = e;
-      });
+    return paraRecibir(ctx).then(function (r) {
+      var porUpc = {};
       var guardado = U.store.get('lote') || {};
       var cab0 = guardado.cab || {};
-      var unidades = guardado.unidades || [];
+      var unidades = guardado.unidades || [], de = U.store.get('quien');
+      sacarDelLote = sacar;
+      /** Ya quedaron registradas: salen del lote. Las que agregó mientras se guardaba, o después de un corte de internet, siguen ahí. */
+      function sacar(van) {
+        unidades = unidades.filter(function (u) { return van.indexOf(u.imei) < 0; });
+        guardar();
+        pintarLote();
+      }
       var root = U.vaciar(ctx.root);
 
       // --- 1. Referencia del lote (se llena una vez) ---
-      var dl = h('datalist', { id: 'jota-modelos' }, Object.keys(modelos).sort().map(function (p) { return h('option', { value: p }); }));
+      var dl = h('datalist', { id: 'jota-modelos' });
       var prod = h('input', { type: 'text', list: 'jota-modelos', placeholder: 'Ej.: IPHONE 18 PRO MAX', value: cab0.producto || recepPrev.producto, autocomplete: 'off' });
       var cap = h('input', { type: 'text', placeholder: 'Ej.: 256GB', value: cab0.capacidad || recepPrev.capacidad });
       var color = h('input', { type: 'text', placeholder: 'Ej.: GLACIER', value: cab0.color || recepPrev.color });
       var proc = h('select', null, Object.keys(U.PROC).map(function (k) { return h('option', { value: k, selected: (cab0.procedencia || recepPrev.procedencia) === k }, U.PROC[k]); }));
       var bat = h('input', { type: 'number', min: '0', max: '100', inputmode: 'numeric', placeholder: 'Opcional', value: cab0.bateria || '' });
-      var bod = h('select', null, bods.map(function (b) { return h('option', { value: b.id, selected: (cab0.bodega || recepPrev.bodega) === b.id }, b.nombre); }));
+      var bod = h('select');
       var nota = h('input', { type: 'text', placeholder: 'Opcional (va en todos)', value: cab0.nota || '' });
       var costo0 = typeof cab0.costo === 'object' && cab0.costo ? cab0.costo : { valor: U.num(cab0.costo) || null };
       var costo = ctx.admin && window.Compras ? Compras.campoCosto({ etiqueta: 'Costo por equipo (solo usted lo ve)', valor: costo0.valor, moneda: costo0.moneda, tasa: costo0.tasa, alCambiar: function () { guardar(); } }) : null;
-      var prov = ctx.admin ? h('select', null, h('option', { value: '' }, 'Sin proveedor'), provs.map(function (p) { return h('option', { value: p.id, selected: (cab0.proveedor || recepPrev.proveedor) === p.id }, p.nombre); })) : null;
+      var prov = ctx.admin ? h('select', null, h('option', { value: '' }, 'Sin proveedor')) : null;
+      function ponerListas(x, antes) {
+        var modelos = {};
+        x.equipos.forEach(function (e) {
+          if (e.modelo) modelos[e.modelo] = 1; else if (e.producto) modelos[e.producto] = 1;
+          if (e.upc && !porUpc[e.upc]) porUpc[e.upc] = e;
+        });
+        sugerir(dl, modelos); ponerOpciones(bod, x.bodegas, antes.bodega); if (prov) ponerOpciones(prov, x.proveedores, antes.proveedor);
+      }
+      ponerListas(r, { bodega: cab0.bodega || recepPrev.bodega, proveedor: cab0.proveedor || recepPrev.proveedor });
+      ctx.ponerAlDia = function () { return paraRecibir(ctx).then(function (x) { ponerListas(x, {}); }); }; // la referencia y las cajas no se tocan
       var msgRef = h('div', { class: 'mensajes' });
       function cabecera() {
         return { producto: prod.value.trim(), capacidad: cap.value.trim(), color: color.value.trim(), procedencia: proc.value, bateria: bat.value, bodega: bod.value, nota: nota.value.trim(), costo: costo ? costo.guardar() : '', proveedor: prov ? prov.value : '', linea: lineaPed ? lineaPed.id : '' };
       }
-      function guardar() { U.store.set('lote', { cab: cabecera(), unidades: unidades }); }
+      /** Una respuesta que llega tarde no escribe encima del lote que se abrió después, ni deja lo suyo (trae el costo) si ya entró otra persona. */
+      function guardar() { if (sacarDelLote === sacar && U.store.get('quien') === de) U.store.set('lote', { cab: cabecera(), unidades: unidades }); }
       [prod, cap, color, proc, bat, bod, nota, prov].forEach(function (c) { if (c) c.addEventListener('change', guardar); });
       // De qué pedido es (opcional). Mientras carga la lista se conserva el que ya se había elegido para este lote.
       var lineaPed = cab0.linea ? { id: cab0.linea } : null;
@@ -1175,6 +1258,7 @@
       function revisarCaja(u) {
         return API.llamar('buscarImei', { imei: u.imei }).then(function (eq) {
           var era = u.estado;
+          if (unidades.indexOf(u) < 0) return; // ya no está en el lote
           u.estado = eq ? 'existe' : 'ok';
           if (eq && era !== 'existe') { u.avisos.push('Ya está registrado en ' + eq.bodega + ' (' + eq.producto + ').'); U.pitido(true); }
           guardar(); pintarLote();
@@ -1271,7 +1355,7 @@
       var zonaLote = h('section', { class: 'card tabla' });
       var msgLote = h('div', { class: 'mensajes', 'aria-live': 'assertive' });
       var pregunta = '', enviadas = [], enDuda = null; // enviadas: los IMEI que van en el lote que se está guardando; mientras tanto se pueden seguir leyendo cajas. enDuda: los del primer intento del que no se supo si quedó
-      var btnRegistrar = UI.botonGuardar('Registrar lote', { accion: 'recibirLote', clase: 'btn-pri btn-grande', msg: msgLote, quieto: function () { return pedido ? [pedido.nodo] : []; }, datos: datosLote, antes: function () { return U.confirmar('Registrar lote', pregunta, 'Sí, registrar'); },
+      var btnRegistrar = UI.botonGuardar('Registrar lote', { accion: 'recibirLote', clase: 'btn-pri btn-grande', msg: msgLote, quieto: function () { return pedido ? [pedido.nodo] : []; }, datos: datosLote, antes: function () { return U.confirmar('Registrar lote', pregunta, 'Sí, registrar', false, true); /* solo pregunta por lo que se escribió: no hay nada que esperar */ },
         alGuardar: loteRegistrado, alFallar: function (e) { U.pitido(true); pintarLote(); if (e.code === 'RED' || e.code === 'AUTH') { enDuda = enDuda || enviadas; return; } enDuda = null; unidades.forEach(revisarCaja); if (pedido) pedido.releer(); } }); // si otra persona ya registró alguno, se marca cuál
       btnRegistrar.setAttribute('data-registrar-lote', '1');
       function pintarLote() {
@@ -1280,7 +1364,7 @@
         var sobran = lineaPed && lineaPed.faltan !== undefined ? Math.max(unidades.length - lineaPed.faltan, 0) : 0;
         zonaLote.appendChild(h('div', { class: 'tit-exportar' }, h('h2', null, 'Lote · ' + unidades.length + (unidades.length === 1 ? ' equipo' : ' equipos')),
           unidades.length ? h('button', { type: 'button', class: 'btn btn-peq', onClick: function () {
-            U.confirmar('Vaciar el lote', '¿Quitar los ' + unidades.length + ' equipos de la lista? No se ha registrado nada todavía.', 'Sí, vaciar', true).then(function (si) { if (si) { unidades = []; guardar(); pintarLote(); } });
+            U.confirmar('Vaciar el lote', '¿Quitar los ' + unidades.length + ' equipos de la lista? No se ha registrado nada todavía.', 'Sí, vaciar', true, true).then(function (si) { if (si) { unidades = []; guardar(); pintarLote(); } });
           } }, 'Vaciar lote') : null));
         zonaLote.appendChild(tabla([
           { t: '#', v: function (u) { return String(unidades.indexOf(u) + 1); }, n: true },
@@ -1322,16 +1406,12 @@
         return data;
       }
       function loteRegistrado(res) {
-        // Salen del lote los que quedaron registrados. Los que agregó mientras guardaba, o después de un corte de internet, siguen ahí.
         var van = res ? res.equipos.map(function (e) { return String(e.imei); }) : enDuda || enviadas, c = cabecera(), falta = pedido && pedido.linea() ? ' ' + pedido.recibidos(van.length) : '';
         enDuda = null;
-        invalidar();
         U.pitido(false);
-        unidades = unidades.filter(function (u) { return van.indexOf(u.imei) < 0; });
         recepPrev = { producto: c.producto, capacidad: c.capacidad, color: c.color, procedencia: c.procedencia, bodega: c.bodega, proveedor: c.proveedor, linea: lineaPed ? lineaPed.id : '' };
-        guardar();
+        sacarDelLote(van);
         res.equipos.forEach(function (eq) { recibidos.unshift({ hora: U.ahoraISO().slice(11), imei: eq.imei, producto: eq.producto, bodega: eq.bodega }); if (eq.upc && !porUpc[eq.upc]) porUpc[eq.upc] = eq; });
-        pintarLote();
         pintarRecibidos();
         U.vaciar(estadoCaja);
         msgLote.appendChild(U.aviso('ok', 'Listo: ' + (res.cantidad === 1 ? res.producto + ' quedó registrado en ' : res.cantidad + ' equipos ' + res.producto + ' quedaron registrados en ') + res.bodega + '.' + falta));
@@ -1380,10 +1460,12 @@
     var st = { usuario: ctx.params.u || '', desde: ctx.params.desde || '', hasta: ctx.params.hasta || '', texto: ctx.params.q || '' }, lista = null, turno = 0, TOPE = 500, TANDA = 50, ver = TANDA; // lista: null mientras llega la de este filtro
     var root = U.vaciar(ctx.root), zona = h('section', { class: 'card tabla' });
     var usu = h('select', null, h('option', { value: '' }, 'Todos'));
-    API.llamar('listarUsuarios').then(function (l) {
-      l.forEach(function (u) { usu.appendChild(h('option', { value: u.email }, u.nombre || u.email)); });
-      usu.value = st.usuario;
-    }, function () { /* sin la lista, la bitácora se ve igual */ });
+    function personas() {
+      return API.llamar('listarUsuarios').then(function (l) {
+        ponerOpciones(usu, l.map(function (u) { return { id: u.email, nombre: u.nombre || u.email }; }));
+        usu.value = st.usuario;
+      }, function () { /* sin la lista, la bitácora se ve igual */ });
+    }
     var desde = h('input', { type: 'date', value: st.desde }), hasta = h('input', { type: 'date', value: st.hasta });
     var busca = h('input', { type: 'search', placeholder: 'Factura, cliente, IMEI, acción…', autocomplete: 'off', value: st.texto });
     usu.addEventListener('change', function () { st.usuario = usu.value; cargar(); });
@@ -1412,15 +1494,20 @@
       zona.appendChild(h('p', { class: 'nota' }, (lista.length >= TOPE ? 'Se muestran los ' + TOPE + ' cambios más recientes: para ver otros, ponga fechas. ' : '') + 'Cada cambio queda guardado y no se puede borrar desde la app.'));
     }
     function cargar() {
-      var mio = ++turno, d = { limite: TOPE };
       lista = null; ver = TANDA; // lo del filtro anterior no se queda a la vista bajo el de ahora
       U.vaciar(zona).appendChild(h('div', { class: 'vacio' }, 'Cargando…'));
+      return traer();
+    }
+    function traer() {
+      var mio = ++turno, d = { limite: TOPE };
       ['usuario', 'desde', 'hasta'].forEach(function (k) { if (st[k]) d[k] = st[k]; });
       return API.llamar('getBitacora', d).then(function (l) { if (mio !== turno) return; lista = l || []; pintar(); }, function (e) {
-        if (mio === turno) U.vaciar(zona).appendChild(h('div', { class: 'pila', style: 'padding:10px' }, U.aviso('error', e.message), h('div', null, h('button', { type: 'button', class: 'btn', onClick: cargar }, 'Intentar de nuevo'))));
+        if (mio !== turno || lista) return; // con la lista a la vista, arriba ya dice que no llegó
+        U.vaciar(zona).appendChild(h('div', { class: 'pila', style: 'padding:10px' }, U.aviso('error', e.message), h('div', null, h('button', { type: 'button', class: 'btn', onClick: cargar }, 'Intentar de nuevo'))));
       });
     }
-    return cargar();
+    ctx.releer = function () { return Promise.all([traer(), personas()]); };
+    return Promise.all([cargar(), personas()]);
   };
 
   // ---------- AVISOS (admin): lo que hizo el asistente ----------
@@ -1476,10 +1563,10 @@
 
   /* Piezas que usan las pantallas de modulos/*.js */
   var ui = {
-    cargando: cargando, fallo: fallo, tabla: tabla, tarjetaTasa: tarjetaTasa, kpi: kpi, campo: campo, titulo: titulo, btnExportar: btnExportar, campoImei: campoImei,
+    cargando: cargando, fallo: fallo, tabla: tabla, tarjetaTasa: tarjetaTasa, kpi: kpi, campo: campo, ponerOpciones: ponerOpciones, desmarcados: desmarcados, DE_ANTES: DE_ANTES, titulo: titulo, btnExportar: btnExportar, campoImei: campoImei,
     buscarYMostrar: buscarYMostrar, bodegas: bodegas, esConsig: esConsig, colorNorm: colorNorm, fichaModelo: fichaModelo, puntoColor: puntoColor, diasDesde: diasDesde, tituloPalabras: tituloPalabras, nv: nv, semTxt: semTxt, semDe: semDe, fmtTasa: fmtTasa,
     hojaEquipos: hojaEquipos, hojaClientes: hojaClientes, hojaFacturas: hojaFacturas, hojaConsignaciones: hojaConsignaciones
   };
 
-  window.Pantallas = { S: S, ui: ui, invalidar: invalidar, limpiarSesion: function () { hechosTraslado = []; recibidos = []; cache = { bodegas: null }; recepPrev = recepVacia(); } };
+  window.Pantallas = { S: S, ui: ui, limpiarSesion: function () { hechosTraslado = []; recibidos = []; recepPrev = recepVacia(); } };
 })();

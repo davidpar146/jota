@@ -35,7 +35,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 
 /* ---------- estructura ---------- */
 .main { max-width: 1320px; margin: 0 auto; padding: 20px 24px 56px; display: flex; flex-direction: column; gap: 18px; }
-.top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; overflow-anchor: none; } /* el letrero que va y viene ahí no corre la página */
 .top-izq { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .top-izq > div { min-width: 0; }
 .ruta { font-size: 12px; color: var(--suave); }
@@ -53,8 +53,12 @@ h1.titulo { margin: 2px 0 0; font-size: 24px; font-weight: 700; line-height: 1.2
 .btn-jota b { font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .btn-jota span { font-size: 10px; color: #C9D0DA; }
 
-.usuario { display: flex; flex-direction: column; align-items: flex-end; font-size: 12px; color: var(--suave); line-height: 1.25; }
+.usuario { position: relative; display: flex; flex-direction: column; align-items: flex-end; font-size: 12px; color: var(--suave); line-height: 1.25; }
 .usuario b { color: var(--tinta); font-size: 13px; }
+/* mientras se ve lo de antes, el letrero toma el renglón del correo sin mover nada de sitio */
+.al-dia { position: absolute; right: 0; bottom: 0; color: var(--acento); font-weight: 600; white-space: nowrap; }
+.al-dia:not(:empty) + .correo { visibility: hidden; }
+@media (max-width: 1100px) { .al-dia { max-width: 100%; overflow: hidden; text-overflow: ellipsis; } } /* sin pisar el título ni salirse */
 .etq-demo { font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 999px; background: var(--am-f); color: var(--am-t); white-space: nowrap; }
 
 .btn { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--borde-campo); background: #fff; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
@@ -114,6 +118,10 @@ h1.titulo { margin: 2px 0 0; font-size: 24px; font-weight: 700; line-height: 1.2
 .aviso.error { background: var(--ro-f); color: var(--ro-t); font-weight: 600; }
 .aviso.adv { background: var(--am-f); color: var(--am-t); }
 .mensajes:empty { display: none; }
+.aviso-fijo { position: sticky; top: 8px; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; box-shadow: 0 6px 20px rgba(21,25,31,.18); }
+.main:has(> .aviso-fijo) { --bajo-aviso: 72px; } /* lo que también se pega arriba queda debajo del aviso, y no detrás */
+.previa > .pila:last-child { opacity: .5; } /* de antes de guardar algo, mientras llega lo de ahora */
+.actualizando::before { content: ""; position: fixed; z-index: 60; top: 0; left: 0; right: 0; height: 3px; background: var(--acento); }
 .mensajes { display: flex; flex-direction: column; gap: 8px; }
 
 .pasos { margin: 0; padding-left: 22px; display: grid; gap: 12px; line-height: 1.5; }
@@ -173,6 +181,10 @@ dialog.dlg::backdrop { background: rgba(21,25,31,.45); }
 /* los botones quedan a la vista aunque la ventana sea larga; las listas que se despliegan (z-index 20) pasan por encima */
 .dlg-pie { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px 16px; flex-wrap: wrap; background: #fff; border-top: 1px solid var(--linea); }
 .dlg-pie:empty { display: none; }
+/* la que se abrió con datos de antes espera así a que lleguen los de ahora; "Cerrar" sigue sirviendo */
+dialog.tapada { min-height: 160px; }
+dialog.tapada > .dlg-cuerpo, dialog.tapada > .dlg-pie { visibility: hidden; }
+.cortina { height: 56px; margin: 0 18px -56px; padding-top: 18px; text-align: center; font-size: 14px; line-height: 1.4; color: var(--suave); outline: 0; }
 .ficha { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .ficha div { background: var(--fondo); border-radius: 8px; padding: 8px 10px; min-width: 0; }
 .ficha dt { font-size: 11px; color: var(--suave); }
@@ -306,9 +318,11 @@ dialog.dlg::backdrop { background: rgba(21,25,31,.45); }
   .btn-jota { width: 56px; height: 56px; }
   h1.titulo { font-size: 20px; }
   .top { align-items: flex-start; }
+  .main:has(> .aviso-fijo) { --bajo-aviso: 92px; }
   .top-der { width: 100%; flex-wrap: nowrap; gap: 6px; }
   .top-der .usuario { margin-right: auto; align-items: flex-start; min-width: 0; }
   .top-der .usuario span { display: none; }
+  .top-der .usuario span.al-dia { display: block; position: static; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
   .top-der .btn { padding: 0 12px; }
   .etq-demo { font-size: 10px; padding: 3px 6px; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -330,6 +344,10 @@ dialog.dlg::backdrop { background: rgba(21,25,31,.45); }
   table.resp td.prin::before { content: none; }
   table.resp td.prin { text-align: left; justify-content: flex-start; }
   table.resp td.sin { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .actualizando::before { background: linear-gradient(90deg, transparent, var(--acento), transparent) no-repeat -50% 0 / 40% 100%; animation: pasar 1.2s linear infinite; }
+  @keyframes pasar { to { background-position-x: 150%; } }
 }
 
 /* Resumen por categoría y selección múltiple */
@@ -675,7 +693,7 @@ html:has(.vta-barra .envio.falta) { scroll-padding-bottom: 200px; } /* con "Agre
 .prc-ejemplo { margin: 0; font-size: 16px; line-height: 1.55; }
 @media (min-width: 900px) {
   .prc-dos { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
-  .prc-pegada { position: sticky; top: 12px; }
+  .prc-pegada { position: sticky; top: calc(12px + var(--bajo-aviso, 0px)); }
 }
 @media (max-width: 640px) {
   .prc-siCobro { flex: 1 1 100%; }
@@ -750,6 +768,7 @@ html:has(.vta-barra .envio.falta) { scroll-padding-bottom: 200px; } /* con "Agre
 .vta-corto { display: none; }
 .vta-sin-periodo .seg, .vta-sin-periodo .periodo-mover, .vta-sin-periodo .campos { opacity: .45; }
 .vta-espera { opacity: .5; }
+.pila:has(> .vta-espera) :is(.vta-kpis, .vta-filtros) { opacity: .5; } /* los totales salen de la misma lista */
 .vta-lista .vta-c-num { font-weight: 700; font-variant-numeric: tabular-nums; }
 .vta-lista .vta-c-fecha { white-space: nowrap; }
 .vta-lista .vta-c-cli { min-width: 130px; }
@@ -796,7 +815,7 @@ html:has(.vta-barra .envio.falta) { scroll-padding-bottom: 200px; } /* con "Agre
   .vta-x { grid-row: 1; grid-column: 4; align-self: end; margin: 0 0 3px; }
 }
 @media (min-width: 981px) {
-  .vta-col:first-child { position: sticky; top: 12px; } /* el inventario queda a la vista aunque la lista crezca */
+  .vta-col:first-child { position: sticky; top: calc(12px + var(--bajo-aviso, 0px)); } /* el inventario queda a la vista aunque la lista crezca */
   .vta-col .selec-lista { max-height: max(230px, calc(100vh - 470px)); }
 }
 @media (max-width: 980px) {
@@ -1468,7 +1487,7 @@ dialog.dlg.eqp-ficha { width: min(960px, 96vw); }
 .bco-faltas .btn { white-space: normal; line-height: 1.2; padding: 6px 10px; }
 @media (min-width: 960px) {
   .bco-conc { grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
-  .bco-lado { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 16px; }
+  .bco-lado { display: flex; flex-direction: column; gap: 16px; position: sticky; top: calc(16px + var(--bajo-aviso, 0px)); }
   .bco-barra { position: static; box-shadow: none; }
   .bco-barra-btn .btn { flex: 1 1 100%; }
 }
@@ -1525,7 +1544,7 @@ dialog.dlg.eqp-ficha { width: min(960px, 96vw); }
 .gas-aviso > span:first-child { flex: 1 1 220px; }
 .gas-aviso-b { display: flex; gap: 8px; }
 .gas-aviso .btn { min-height: 40px; color: var(--tinta); }
-.gas-flota { position: sticky; top: 8px; z-index: 7; }
+.gas-flota { position: sticky; top: calc(8px + var(--bajo-aviso, 0px)); z-index: 7; }
 .gas-flota > .aviso { box-shadow: 0 6px 20px rgba(21,25,31,.18); }
 .gas-cargando { opacity: .55; pointer-events: none; }
 

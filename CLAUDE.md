@@ -14,6 +14,7 @@ App web (PWA, JavaScript sin framework ni compilación) + backend Google Apps Sc
 ## Cómo está armado
 - Núcleo del servidor: `Db.gs` (hoja y bloqueo), `Dinero.gs` (caja, 4x1000, gastos), `Costos.gs` (pedidos, flete, costo por equipo), `VentasNucleo.gs` (facturas y abonos), `PreciosNucleo.gs` (márgenes y protección). Los módulos (`Ventas.gs`, `Abonos.gs`, `Pedidos.gs`…) solo exponen acciones.
 - App: `screens.js` (inventario y recepción), `modulos/ui.js` (controles compartidos) y un archivo por módulo en `modulos/`.
+- Google tarda 2 o 3 segundos en contestar. Al volver a una pantalla se ve lo último que contestó y, cuando llega lo de ahora, se pone al día sola (`seguirla` en `app.js`). Por eso cada pantalla nueva define `ctx.releer`, o `ctx.ponerAlDia` si en ella se arma algo; la ventana que no usa nada de la pantalla lleva `propia: true`, y la que le manda algo a un cliente, `aMano: true`. Las tarjetas con botones llevan `data-id` (las filas de `tabla` lo llevan solas): así la app no confunde los que dicen lo mismo.
 - El modo demostración (`mock.js` + `simulador.js`) corre en el navegador **el servidor verdadero** (`apps-script/dist/JOTA_servidor.gs`) con `demo-data.json`: no hay respuestas simuladas que mantener.
 
 ## Probar

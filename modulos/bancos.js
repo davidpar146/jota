@@ -5,11 +5,12 @@
 
   var TIPOS = { banco: 'Banco', efectivo: 'Efectivo', datafono: 'Datáfono', wallet: 'Wallet USDT', otro: 'Otro' };
   var GMF = 0.004; // para mostrar cuánto será antes de guardar: la tarifa llega con las cuentas y el valor que queda lo calcula el servidor
-  var POR_TANDA = 50;
+  var POR_TANDA = 50, primera = ''; // la cuenta con que abre Conciliar (ver deEntrada), según lo último que se supo
 
   // ---------- ayudas ----------
   /** Todas las cuentas, con las desactivadas (lo comparten las tres pantallas). */
-  function leerCuentas() { return UI.leer('listarCuentas', { incluir_inactivas: true }).then(function (d) { GMF = U.num(d.gmf_4x1000); return d; }); }
+  function leerCuentas() { return UI.leer('listarCuentas', { incluir_inactivas: true }).then(function (d) { GMF = U.num(d.gmf_4x1000); primera = deEntrada(activas(d)); return d; }); }
+  function deEntrada(l) { return l.length ? (l.filter(function (c) { return c.tipo === 'banco'; })[0] || l[0]).id : ''; }
   function activas(d) { return d.cuentas.filter(function (c) { return c.activa; }); }
   function deMoneda(l, m) { return l.filter(function (c) { return c.moneda === m; }); }
   function porId(l, id) { return l.filter(function (c) { return c.id === id; })[0] || null; }
@@ -285,7 +286,7 @@
     var est = { c: ctx.params.c || '', tab: 'movs', texto: '', clase: '', pend: false, ver: POR_TANDA, bajar: false }, dc = null, dm = null, du = null, turno = 0, tabs = null;
     var msg = h('div', { class: 'mensajes' }), tarjetas = h('div', { class: 'bco-cuentas' }), cab = h('div', { class: 'pila' }), cuerpo = h('div', { class: 'pila' }), panel = null;
     // Controles fijos: no se rehacen al filtrar, para no perder el cursor ni cerrar el teclado del celular.
-    var periodo = UI.periodo(Object.assign(periodoRuta(ctx.params), { alCambiar: function () { ruta(); cargar(); } }));
+    var periodo = UI.periodo(Object.assign(periodoRuta(ctx.params), { alCambiar: function () { est.ver = POR_TANDA; ruta(); cargar(); } }));
     var busca = UI.buscador('Buscar movimientos', function (t) { est.texto = t; filtrar(); });
     var clase = UI.campoLista('Mostrar', [], { alCambiar: function (v) { est.clase = v; filtrar(); } });
     var pend = UI.casilla('Solo sin conciliar', false, function (v) { est.pend = v; filtrar(); });
@@ -308,9 +309,9 @@
         dc = d[0]; if (usdt) du = d[1]; else dm = d[1];
         if (est.c && !cuenta()) est.c = '';
         if (!tabs) armar();
-        pintarCuentas();
+        segunCuentas(); pintarCuentas();
         if (usdt) cabUsdt(); else cabMovs();
-        filtrar();
+        pintarFilas();
         if (est.bajar && window.innerWidth <= 640) panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
         est.bajar = false;
       }, function (e) {
@@ -321,7 +322,7 @@
     }
     function elegir(id) {
       if (est.c === id && est.tab === 'movs') return;
-      est.c = id; est.clase = est.texto = busca.input.value = ''; est.pend = false; pend.poner(false); est.bajar = !!id;
+      est.c = id; est.ver = POR_TANDA; est.clase = est.texto = busca.input.value = ''; est.pend = false; pend.poner(false); est.bajar = !!id;
       U.vaciar(cab); ruta(); pintarCuentas(); // el título y "Conciliar esta cuenta" eran de la otra
       if (est.tab === 'movs' || !id) cargar(); else tabs.ver('movs'); // una cuenta abre sus movimientos; "En total" deja la pestaña que esté
     }
@@ -345,7 +346,8 @@
     }
 
     // ----- después de guardar -----
-    function guardado(texto, aviso, pasos) { listo(msg, texto, aviso, pasos); cargar(); }
+    function deNuevo() { tarjetas.classList.add('rs-viejo'); cargar(); } // los saldos de antes se ven apagados hasta que lleguen los de ahora
+    function guardado(texto, aviso, pasos) { listo(msg, texto, aviso, pasos); deNuevo(); }
     function base(extra) {
       var b = Object.assign({ cuentas: activas(dc), cuenta_id: est.c }, extra);
       b.tasa = b.tasa || dc.tasa;
@@ -354,7 +356,7 @@
     function mover(tipo, previo) {
       var entra = tipo === 'ingreso';
       registrar(ctx, base(Object.assign({
-        tipo: tipo, alOtro: function () { cargar(); },
+        tipo: tipo, alOtro: deNuevo,
         alGuardar: function (m) {
           guardado((entra ? 'Entraron ' : 'Salieron ') + plata(Math.abs(m.monto), m.moneda) + (entra ? ' a ' : ' de ') + m.cuenta + ': ' + m.detalle + '.', m.aviso, [{ texto: entra ? 'Registrar otra entrada' : 'Registrar otra salida', clic: function () { mover(tipo, { cuenta_id: m.cuenta_id }); } }]);
         }
@@ -381,7 +383,7 @@
     }
     /** Después de anular se ofrece registrarlo otra vez con los mismos datos (los da el servidor: las dos cuentas, la nota y si pagó 4x1000). m = null: se cambió en otra parte. */
     function anulado(m, r) {
-      if (!m) { cargar(); return; }
+      if (!m) { deNuevo(); return; }
       var otra = m.tipo === 'traslado' ? traslado : m.tipo === 'compra_usdt' || m.tipo === 'venta_usdt' ? comprar : function (d) { mover(m.tipo, d); };
       guardado((m.tipo === 'gmf' ? 'Se quitó: ' : 'Anulado: ') + m.detalle + '.', r.aviso, r.datos ? [{ texto: 'Registrarlo corregido', id: 'corregir', clic: function () { otra(r.datos); } }] : null);
     }
@@ -481,11 +483,21 @@
     function pintarFilas() { if (est.tab === 'usdt') { if (du) cuerpoUsdt(); } else if (dm) cuerpoMovs(); }
 
     function signo(t) { return h('span', { class: 'bco-signo', 'aria-hidden': 'true' }, t); }
+    var falta = conPasos('adv', 'Todavía no ha puesto los saldos iniciales: sin ellos, lo de aquí no coincide con el banco.', [{ texto: 'Poner saldos iniciales', clase: 'btn-pri', id: 'saldos', clic: function () { ctx.ir('finanzas', 'medios', { saldos: 1 }); } }]), nada = sinCuentas(ctx);
+    var botones = h('div', { class: 'bco-botones' }, boton([signo('＋'), 'Entró plata'], 'btn-grande', 'entro', function () { mover('ingreso'); }), boton([signo('−'), 'Salió plata'], 'btn-grande', 'salio', function () { mover('retiro'); }),
+      boton([signo('⇄'), 'Pasar entre cuentas'], 'btn-grande', 'pasar', function () { traslado(); }), boton([signo('$'), 'Comprar o vender USDT'], 'btn-grande', 'usdt', function () { comprar(); }));
+    /** Lo de arriba depende de las cuentas que haya, y pueden cambiar con la pantalla abierta. */
+    function segunCuentas() {
+      var l = activas(dc);
+      tarjetas.classList.remove('rs-viejo');
+      falta.classList.toggle('oculto', !l.some(sinSaldo) || !!dc.fecha_saldos_iniciales);
+      nada.classList.toggle('oculto', !!l.length);
+      [tarjetas, botones].forEach(function (n) { n.classList.toggle('oculto', !l.length); });
+    }
     function armar() {
-      var l = activas(dc), zona = h('div', { class: 'bco' });
       function pestana(id) {
         return function (cont) {
-          est.tab = id;
+          est.tab = id; est.ver = POR_TANDA;
           filtros.classList.toggle('bco-solo', id === 'usdt'); // en las compras de USDT solo hace falta buscar
           busca.input.placeholder = id === 'usdt' ? 'Vendedor, valor o nota' : 'Cliente, gasto, valor…';
           panel = h('section', { class: 'card pila bco-panel' }, cab, periodo.nodo, filtros, cuerpo);
@@ -494,17 +506,7 @@
         };
       }
       tabs = UI.pestanas([{ id: 'movs', texto: 'Movimientos', pintar: pestana('movs') }, { id: 'usdt', texto: 'Compras de USDT', pintar: pestana('usdt') }]);
-      U.vaciar(ctx.root).appendChild(zona);
-      zona.appendChild(msg);
-      if (l.some(sinSaldo) && !dc.fecha_saldos_iniciales) {
-        zona.appendChild(conPasos('adv', 'Todavía no ha puesto los saldos iniciales: sin ellos, lo de aquí no coincide con el banco.', [{ texto: 'Poner saldos iniciales', clase: 'btn-pri', id: 'saldos', clic: function () { ctx.ir('finanzas', 'medios', { saldos: 1 }); } }]));
-      }
-      zona.appendChild(l.length ? tarjetas : sinCuentas(ctx));
-      if (l.length) {
-        zona.appendChild(h('div', { class: 'bco-botones' }, boton([signo('＋'), 'Entró plata'], 'btn-grande', 'entro', function () { mover('ingreso'); }), boton([signo('−'), 'Salió plata'], 'btn-grande', 'salio', function () { mover('retiro'); }),
-          boton([signo('⇄'), 'Pasar entre cuentas'], 'btn-grande', 'pasar', function () { traslado(); }), boton([signo('$'), 'Comprar o vender USDT'], 'btn-grande', 'usdt', function () { comprar(); })));
-      }
-      zona.appendChild(tabs.nodo);
+      U.vaciar(ctx.root).appendChild(h('div', { class: 'bco' }, msg, falta, tarjetas, nada, botones, tabs.nodo));
     }
 
     P.cargando(ctx.root);
@@ -600,9 +602,10 @@
   }
 
   Pantallas.S.medios = function (ctx) {
-    var msg = h('div', { class: 'mensajes' }), pideSaldos = !!ctx.params.saldos;
-    function cargar() { return leerCuentas().then(pintar, function (e) { P.fallo(ctx, e); }); }
-    function hecho(texto, pasos) { listo(msg, texto, '', pasos); cargar(); }
+    var msg = h('div', { class: 'mensajes' }), turno = 0; // si se guarda dos veces seguidas, solo vale la última respuesta
+    function cargar() { var mio = ++turno; return leerCuentas().then(function (d) { if (mio === turno) pintar(d); }, function (e) { if (mio === turno) P.fallo(ctx, e); }); }
+    ctx.releer = cargar;
+    function hecho(texto, pasos) { listo(msg, texto, '', pasos); Array.prototype.forEach.call(ctx.root.querySelectorAll('.bco-medios, .bco-inactivas'), function (n) { n.classList.add('rs-viejo'); }); cargar(); } // apagados hasta que llegue lo de ahora
     function verMovs(c) { return boton('Ver movimientos', 'btn-peq', 'ver-movimientos', function () { ctx.ir('finanzas', 'bancos', { c: c.id }); }); }
     function nuevo(tasa) {
       editarCuenta(null, tasa, function (c) { hecho(c.nombre + ' quedó listo: ya aparece al vender, abonar, comprar y pagar.', [{ texto: 'Agregar otro', clic: function () { nuevo(tasa); } }]); });
@@ -624,8 +627,8 @@
       }
       var quitar = UI.botonGuardar('Quitar', {
         accion: 'eliminarCuenta', clase: 'btn-peq btn-peligro', msg: m, datos: function () { return { id: c.id }; },
-        // si tiene saldo, la pregunta la hace el servidor
-        antes: function () { return c.saldo ? true : U.confirmar('Quitar ' + c.nombre, 'Deja de aparecer al vender, abonar y pagar. Su historia se conserva y lo puede reactivar cuando quiera.', 'Sí, quitarlo', true); },
+        // si tiene saldo, la pregunta la hace el servidor (con datos de antes no se sabe si lo tiene)
+        antes: function () { return c.saldo && !U.deAntes() ? true : U.confirmar('Quitar ' + c.nombre, 'Deja de aparecer al vender, abonar y pagar. Su historia se conserva y lo puede reactivar cuando quiera.', 'Sí, quitarlo', true); },
         alGuardar: function () { hecho(c.nombre + ' quedó desactivado.', [reactivar(c, 'Deshacer', msg)]); }
       });
       return h('section', { class: 'card pila bco-medio', 'data-cuenta': c.id },
@@ -640,7 +643,7 @@
         h('div', { class: 'acciones' }, verMovs(c), reactivar(c, 'Reactivar', m)), m);
     }
     function pintar(d) {
-      var l = activas(d), fuera = d.cuentas.filter(function (c) { return !c.activa; }), f = d.fecha_saldos_iniciales, puestos = !l.some(sinSaldo); // los puso cuenta por cuenta
+      var l = activas(d), fuera = d.cuentas.filter(function (c) { return !c.activa; }), f = d.fecha_saldos_iniciales, puestos = !l.some(sinSaldo), abierta = !!ctx.root.querySelector('.bco-inactivas[open]'); // puestos: los puso cuenta por cuenta
       U.vaciar(ctx.root).appendChild(h('div', { class: 'bco' }, msg,
         !l.length ? conPasos('info', 'Agregue los bancos, el efectivo y la wallet con los que cobra y paga. Después pone cuánta plata había en cada uno.') :
           conPasos(f ? 'info' : 'adv', f ? 'Los saldos y el resumen del negocio cuentan desde el ' + U.fecha(f) + '.' : puestos ? 'Todas las cuentas ya tienen su saldo. Falta confirmar desde qué día cuenta el resumen del negocio.' : 'Falta decir cuánta plata había en cada cuenta al empezar. Sin eso, los saldos no coinciden con el banco.',
@@ -648,8 +651,8 @@
         h('div', { class: 'bco-crear' }, boton('＋ Agregar medio de pago', 'btn-pri btn-grande', 'nuevo-medio', function () { nuevo(d.tasa); }),
           deMoneda(l, 'COP').length ? h('p', { class: 'nota' }, 'Encienda "Cobra 4x1000" donde le descuentan el 4 por mil: cada salida lo anota sola como gasto financiero, y así cuadra con el banco.') : null),
         h('div', { class: 'bco-medios' }, l.map(function (c) { return tarjeta(d, c); })),
-        fuera.length ? h('details', { class: 'card bco-inactivas' }, h('summary', null, 'Desactivados (' + fuera.length + ')'), fuera.map(inactiva)) : null));
-      if (pideSaldos) { pideSaldos = false; ctx.ir('finanzas', 'medios', {}, true); if (l.length) saldos(d); }
+        fuera.length ? h('details', { class: 'card bco-inactivas', open: abierta }, h('summary', null, 'Desactivados (' + fuera.length + ')'), fuera.map(inactiva)) : null));
+      if (ctx.params.saldos && ctx.root.isConnected) { ctx.params = {}; ctx.ir('finanzas', 'medios', {}, true); if (l.length) saldos(d); } // una sola vez: al ponerse al día no se vuelve a abrir, ni encima de otra pantalla
     }
     P.cargando(ctx.root);
     return cargar();
@@ -681,12 +684,12 @@
       function leer(id) { return UI.leer('getConciliacion', { cuenta_id: id, fecha: U.hoyISO() }); }
 
       P.cargando(cont);
-      if (est.c) leer(est.c).then(null, function () { /* el error se muestra al volver a pedirla */ }); // con la cuenta en la ruta, las dos lecturas van a la vez
+      if (est.c || primera) leer(est.c || primera).then(null, function () { /* el error se muestra al volver a pedirla */ }); // las dos lecturas van a la vez: cuál es la cuenta lo decide la lista que llegue
       leerCuentas().then(function (d) {
         var l = activas(d);
         dc = d;
         if (!l.length) { U.vaciar(cont).appendChild(sinCuentas(ctx)); return; }
-        if (!porId(l, est.c)) est.c = (l.filter(function (c) { return c.tipo === 'banco'; })[0] || l[0]).id;
+        if (!porId(l, est.c)) est.c = deEntrada(l);
         var cual = campoCuenta('¿Qué cuenta va a revisar?', l, { valor: est.c, alCambiar: function (id) { est.c = id; ctx.ir('finanzas', 'conciliar', { c: id }, true); U.vaciar(msg); cargar(); } });
         U.vaciar(cont).appendChild(h('div', { class: 'bco-conc' }, h('div', { class: 'bco-lado' }, h('section', { class: 'card pila' }, cual.nodo, saldoCaja), barra), tarjetaLista));
         cargar();

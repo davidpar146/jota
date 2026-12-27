@@ -1,7 +1,7 @@
 /* JOTA · arranque, ingreso, encabezado, rutas y campana de avisos. */
 (function () {
   'use strict';
-  var VERSION_APP = 28; // el mismo número de CACHE en sw.js y de data-app-version en index.html: una prueba revisa que coincidan
+  var VERSION_APP = 29; // el mismo número de CACHE en sw.js y de data-app-version en index.html: una prueba revisa que coincidan
   /*
    * La página es lo primero que se lee, y este archivo lo último. Si no son de la misma versión, la nueva terminó de bajar justo en medio y quedaron
    * mezcladas: alguna pantalla no abriría, y sin aviso. Se abre otra vez, ya completa. Una sola vez: si sigue igual, o no se puede anotar, se deja así.
@@ -97,7 +97,7 @@
     if (!sinGuardar() && !(va && cierra)) { seguir(); return; }
     if (preguntando) return;
     preguntando = true;
-    U.confirmar(va ? 'Todavía se está guardando' : 'Hay cambios sin guardar', va ? (cierra ? 'Espere a que termine. Si cierra la sesión ahora sigue guardando, pero solo le podremos decir si quedó cuando vuelva a entrar.' : 'Si sale ahora, sigue guardando y le avisamos si quedó.') : 'Si sale de esta pantalla se pierde lo que escribió.', va ? 'Salir' : 'Salir sin guardar').then(function (si) { preguntando = false; if (si) { hayCambios = null; seguir(); } });
+    U.confirmar(va ? 'Todavía se está guardando' : 'Hay cambios sin guardar', va ? (cierra ? 'Espere a que termine. Si cierra la sesión ahora sigue guardando, pero solo le podremos decir si quedó cuando vuelva a entrar.' : 'Si sale ahora, sigue guardando y le avisamos si quedó.') : 'Si sale de esta pantalla se pierde lo que escribió.', va ? 'Salir' : 'Salir sin guardar', false, true).then(function (si) { preguntando = false; if (si) { hayCambios = null; seguir(); } });
   }
 
   // ---------------- la sesión venció a mitad de algo ----------------
@@ -117,7 +117,7 @@
     var hay = !!usuario && !!vista && !!main && (sinGuardar() || Date.now() - (main.escrito || 0) < RECIENTE_MS || ventanas.some(function (d) { return d.escrito; }));
     Array.prototype.forEach.call(document.querySelectorAll('video'), function (v) { if (v.srcObject) v.srcObject.getTracks().forEach(function (t) { t.stop(); }); });
     if (!hay) return;
-    pausada = { quien: usuario.email + ' ' + usuario.rol, main: main, ventanas: ventanas.filter(function (d) { return d.volverAAbrir && !d.querySelector('video'); }), vista: vista, ruta: rutaVista, cambios: hayCambios, alSalir: alSalirFns, titulo: document.title, y: window.scrollY };
+    pausada = { quien: usuario.email + ' ' + usuario.rol, main: main, ventanas: ventanas.filter(function (d) { return d.volverAAbrir && !d.querySelector('video, .cortina'); }), vista: vista, alDia: alDia, ruta: rutaVista, cambios: hayCambios, alSalir: alSalirFns, titulo: document.title, y: window.scrollY };
     alSalirFns = [];
     pausada.ventanas.forEach(function (d) { d.close(); d.remove(); });
   }
@@ -132,11 +132,12 @@
     }
     if (location.hash !== p.ruta) history.replaceState(null, '', p.ruta); // tocó Atrás en el ingreso
     U.vaciar(app).appendChild(p.main);
-    vista = p.vista; rutaVista = p.ruta; hayCambios = p.cambios; alSalirFns = p.alSalir; document.title = p.titulo;
+    vista = p.vista; alDia = p.alDia; rutaVista = p.ruta; hayCambios = p.cambios; alSalirFns = p.alSalir; document.title = p.titulo;
     ponerAvisoVersion(); // si se supo mientras estaba en el ingreso
     p.ventanas.forEach(function (d) { d.volverAAbrir(); });
     vista.avisar('info', 'Su sesión había vencido. Aquí sigue lo que estaba haciendo.');
     window.scrollTo(0, p.y);
+    alDia.reanudar(true);
     refrescarCampana();
     return true;
   }
@@ -149,7 +150,7 @@
   new MutationObserver(function () { if (!usuario) cerrarVentanas(); }).observe(document.body, { childList: true });
   function pantallaIngreso(mensaje) {
     detenerCampana(); sinLeer = { n: 0, hora: 0 };
-    usuario = null; vista = null; hayCambios = null;
+    usuario = null; vista = null; alDia = null; hayCambios = null;
     Menu.cerrar();
     cerrarVentanas(); // si la sesión vence con una ventana abierta, se cierra: tapa el ingreso y puede tener costos a la vista de quien entre después
     document.title = 'JOTA · Ingresar';
@@ -243,7 +244,7 @@
     if (!location.hash || (de && de !== yo)) history.replaceState(null, '', '#inicio/resumen'); // sin avisar el cambio: la pantalla se pinta una sola vez
     if (!reanudar()) { Pantallas.limpiarSesion(); pintar(); }
     window.dispatchEvent(new CustomEvent('jota:entro')); // si había quedado algo por decirle de un guardado, es ahora
-    iniciarCampana();
+    iniciarCampana(); adelantar(1500);
   }
   function salir() {
     API.cerrarSesion();
@@ -283,7 +284,7 @@
     if (!usuario) return;
     alSalirFns.forEach(function (f) { try { f(); } catch (e) { /* nada */ } });
     alSalirFns = [];
-    Menu.cerrar();
+    Menu.cerrar(); U.sinTocar = false;
     var admin = usuario.rol === 'admin';
     var r = leerRuta();
     var hall = Menu.buscar(admin, r.sec, r.op), ajena = null;
@@ -311,7 +312,7 @@
       h('span', { 'aria-current': 'page' }, opDef.label));
     var der = h('div', { class: 'top-der' });
     if (API.DEMO) der.appendChild(h('span', { class: 'etq-demo', title: 'Datos de prueba en este navegador' }, 'DEMOSTRACIÓN'));
-    der.appendChild(h('div', { class: 'usuario' }, h('b', null, usuario.nombre), h('span', null, usuario.email)));
+    der.appendChild(h('div', { class: 'usuario' }, h('b', null, usuario.nombre), h('span', { class: 'al-dia', role: 'status' }), h('span', { class: 'correo' }, usuario.email)));
     campana = null;
     if (admin) {
       campana = h('button', { type: 'button', class: 'btn btn-campana', 'aria-label': 'Avisos', onClick: function () { ir('inicio', 'avisos'); } },
@@ -326,8 +327,9 @@
     var contenido = h('div', { class: 'pila', style: 'gap:16px' });
     var main = h('main', { class: 'main' },
       h('header', { class: 'top' }, h('div', { class: 'top-izq' }, btnJota, h('div', null, ruta, h('h1', { class: 'titulo' }, titulo), sub ? h('p', { class: 'subtitulo' }, sub) : null)), der),
-      API.servidorViejo() ? avisoServidorViejo(admin) : null, hayVersion ? avisoVersion() : null, mensajes, contenido);
+      mensajes, contenido);
     U.vaciar(app).appendChild(main);
+    ponerAvisoVersion(); ponerAvisoServidor();
     quieta(); window.scrollTo(0, 0);
 
     rutaVista = location.hash; abiertas[rutaVista] = U.store.get('quien'); hayCambios = null;
@@ -339,26 +341,290 @@
         U.vaciar(mensajes).appendChild(U.aviso(tipo, texto)); mensajes.scrollIntoView({ block: 'nearest' });
       },
       limpiarAvisos: function () { U.vaciar(mensajes); },
-      recargar: function () { if (vista === ctx) { main.escrito = 0; cargarPantalla(); } },
+      /** Desde cero y esperando lo de ahora: la usa quien acaba de guardar o toca "Intentar de nuevo". */
+      recargar: function () { if (vista === ctx) { API.olvidar(); main.escrito = 0; alDia.cargar(); } },
       alSalir: function (f) { if (vista === ctx) alSalirFns.push(f); },
       /** f() dice si hay algo escrito sin guardar: antes de ir a otra pantalla se pregunta. Se olvida al cambiar de pantalla. */
       vigilarCambios: function (f) { if (vista === ctx) hayCambios = f; },
       refrescarCampana: refrescarCampana,
       /** Promesa: true si esta página ya no es la publicada (queda dicho arriba, con el botón para actualizarla). Si en 4 segundos no se sabe, false. */
       versionVieja: function () { return Promise.race([revisarVersion(), new Promise(function (listo) { setTimeout(function () { listo(hayVersion); }, 4000); })]); }
-      // releer: la pone cada pantalla que sabe traer otra vez lo suyo sin perder los filtros; las demás se cargan de nuevo
+      // releer: la pone cada pantalla: trae otra vez lo suyo sin perder los filtros, lo elegido ni lo escrito
+      // ponerAlDia: en vez de releer, la de un formulario: trae las listas sin tocar lo que la persona está armando. Las dos devuelven la promesa de cuando terminan, y si falla la dejan fallar (ver seguirla)
     };
-    vista = ctx;
-    function cargarPantalla() {
+    vista = ctx; U.abrio = Date.now();
+    alDia = seguirla(ctx, main, function () {
       var fn = Pantallas.S[opDef.screen];
-      if (!fn) { U.vaciar(contenido).appendChild(h('div', { class: 'card vacio' }, 'Esta pantalla no está disponible.')); return; }
-      var p = fn(ctx);
-      if (p && p.then) p.then(null, function (e) { ctx.avisar('error', e.message || 'Error'); });
-    }
-    cargarPantalla();
+      if (fn) return fn(ctx);
+      U.vaciar(contenido).appendChild(h('div', { class: 'card vacio' }, 'Esta pantalla no está disponible.')); return null;
+    });
+    alDia.cargar();
     if (ajena) ctx.avisar('adv', 'Ese enlace es de una pantalla del administrador. Si necesita algo de ahí, pídaselo.'); // sin nombrarla: el asistente no tiene por qué saber qué hay en Finanzas
     refrescarCampana(true);
   }
+  // ---------------- lo de antes, mientras llega lo de ahora ----------------
+  /*
+   * Google tarda varios segundos en contestar. Al volver a una pantalla se pinta de una vez con lo último que contestó (ver `abrir` en api.js) y, cuando llega lo de ahora, se
+   * pone al día sola; si nada cambió, no se vuelve a pintar. Nunca puede engañar: mientras se ve lo de antes un letrero lo dice, y las ventanas que usan esos datos esperan tapadas.
+   */
+  var alDia = null, ultimo = 0, toco = 0, apretado = false, tocado = null, VIEJO_MS = 300000;
+  var LENTO = 'El internet está lento o Google se está demorando. Apenas conteste, aquí sale sola la información.';
+  // Siempre se espera lo de ahora: donde se compara, se exporta o se edita en bloque, y al llegar con algo ya escogido o que se abre solo (con lo de antes podría no salir, o un cambio lo cerraría)
+  var ESPERAN = /^(inventario\/contar|finanzas\/conciliar|control\/(cargar|revisar|exportar|empresa|parametros)|ventas\/margenes)$/;
+  var ESPERAN_CON = { abonos: 'favor', medios: 'saldos', clientes: 'completar', proveedores: 'completar', pedidos: 'editar nuevo', flete: 'p equipos nuevo', porpagar: 'd pago', gastos: 'g', consignacion: 't equipos' };
+  function siempreEspera(ctx) { return ESPERAN.test(ctx.sec + '/' + ctx.op) || (ESPERAN_CON[ctx.op] || '').split(' ').some(function (k) { return ctx.params[k]; }); }
+  /** "10:35"; si no es de hoy (la pantalla quedó abierta), "10:35 del 26/12". */
+  function hora(ms) { var d = new Date(ms), t = d.toTimeString().slice(0, 5); return d.toDateString() === new Date().toDateString() ? t : t + ' del ' + d.getDate() + '/' + (d.getMonth() + 1); }
+  // Cuando la pantalla cambia sola, lo que la persona estaba mirando se queda donde estaba
+  var TOCABLE = 'button, a, label, summary, tr', CAJAS = '.selec-lista, .combo-lista, .tm-detalle' /* se corren por dentro */, cambio = null;
+  /** De quién es algo que se puede tocar: el número del equipo, la factura, la cuenta… que lleva su renglón o su tarjeta. En muchas pantallas todos los botones dicen lo mismo. */
+  var FICHA = 'tr, [data-id], [data-cliente], [data-cuenta], [data-prestamo]';
+  function deQuien(n) { var f = n.closest(FICHA), d = f ? f.dataset : {}; return d.fila || d.id || d.cliente || d.cuenta || d.prestamo || ''; }
+  /** De quién es, qué dice su renglón o su tarjeta y qué dice él: por eso se reconoce después de pintarlo otra vez. */
+  function senas(n) { var f = n.closest(FICHA); return [deQuien(n), f && f !== n ? f.textContent : '', n.getAttribute('aria-label') || n.textContent].filter(Boolean).join('|'); }
+  /** Lo que se puede tocar en la pantalla: qué dice, dónde está y si se alcanza a ver. */
+  function tocables(root) {
+    return Array.prototype.map.call(root.querySelectorAll(TOCABLE), function (n) {
+      var en = n.getBoundingClientRect(), caja = n.closest(CAJAS), c = caja ? caja.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+      return { nodo: n, senas: senas(n), de: deQuien(n), en: en, ve: en.height > 0 && en.bottom > Math.max(c.top, 0) && en.top < Math.min(c.bottom, window.innerHeight) };
+    }).filter(function (x) { return x.senas; });
+  }
+  /** {lo que dice: el que lo dice}. null si lo dicen dos: no se sabe cuál es. */
+  function porSenas(l) { var m = Object.create(null); l.forEach(function (x) { m[x.senas] = x.senas in m ? null : x; }); return m; }
+  /** Después del cambio: casi todo lo que se alcanzaba a ver vuelve a su altura, aunque arriba haya llegado algo más. habia: los tocables de antes. arriba: no había bajado la página, y ahí se queda: lo más nuevo llega de primero. → los de ahora, por lo que dicen */
+  function enSuSitio(root, habia, arriba) {
+    var antes = porSenas(habia), hay = porSenas(tocables(root)), este;
+    function cajaDe(n) { var c = n.closest(CAJAS); return c && c.scrollHeight > c.clientHeight ? c : null; } // si ahí cabe todo, se corre la página
+    /** Cuánto se corrió lo que más ocupa de lo que se veía en esa caja (null: en la página): las filas, y no los filtros de arriba. */
+    function corrio(caja) {
+      var van = {}, mas = 0;
+      habia.forEach(function (x) {
+        var ahora = x.ve && antes[x.senas] && hay[x.senas], d;
+        if (!ahora || cajaDe(ahora.nodo) !== caja) return;
+        d = Math.round(ahora.nodo.getBoundingClientRect().top - x.en.top); van[d] = (van[d] || 0) + x.en.width * x.en.height;
+        if (van[d] > (van[mas] || 0)) mas = d;
+      });
+      return mas;
+    }
+    if (!arriba) window.scrollBy(0, corrio(null));
+    Array.prototype.forEach.call(root.querySelectorAll(CAJAS), function (c) { c.scrollTop += corrio(c); });
+    este = cambio = { root: root, habia: cambio && cambio.root === root ? cambio.habia : habia, hay: hay, y: window.scrollY }; // si fueron dos cambios seguidos, vale lo que había antes del primero
+    setTimeout(function () { if (cambio === este) cambio = null; }, 600);
+    return hay;
+  }
+  /** Lo mismo para la pantalla que vuelve a pintar una lista por su cuenta, mientras la persona la sigue usando. */
+  U.sinMover = function (root, fn) { var habia = tocables(root); fn(); enSuSitio(root, habia, window.scrollY <= 0); };
+  // El toque que ya venía en camino cuando algo se corrió no cuenta: era para lo que estaba ahí, y no para lo que quedó debajo del dedo. Solo ese: lo que haga después ya es viendo lo nuevo
+  window.addEventListener('click', function (e) {
+    var c = cambio, en = c && c.y === window.scrollY && e.target.closest(TOCABLE), era, estaba;
+    if (!c || !e.detail) return;
+    cambio = null;
+    if (!en || !c.root.contains(en)) return;
+    function ahi(x) { return x.ve && e.clientX >= x.en.left && e.clientX <= x.en.right && e.clientY >= x.en.top && e.clientY <= x.en.bottom; }
+    era = c.habia.filter(function (x) { return x.senas === senas(en); }); estaba = c.habia.filter(ahi).pop();
+    if (era.some(ahi) || !(era.length || (estaba && (estaba.de !== deQuien(en) || estaba.senas in c.hay)))) return; // sigue ahí, o solo cambió lo que dice
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+
+  ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend', 'touchcancel', 'click', 'keydown', 'input', 'wheel', 'scroll'].forEach(function (n) {
+    document.addEventListener(n, function (e) {
+      ultimo = Date.now();
+      if (n !== 'scroll') toco = ultimo; // la página también se corre sola, por el impulso o porque cambió de alto
+      if (e.isTrusted && /^(pointerdown|touchstart|click|keydown)$/.test(n)) U.sinTocar = false;
+      if (e.touches) apretado = e.touches.length > 0;
+      else if (/^pointer/.test(n) && e.pointerType !== 'touch') apretado = n === 'pointerdown';
+      else if (/^(click|input)$/.test(n)) apretado = n === 'click' && e.target.matches('select, input[type="date"]'); // la lista y el calendario se abren por fuera de la página: hasta que elija, como si siguiera apretando
+      if (n === 'click') { tocado = e.target.closest(TOCABLE); setTimeout(function () { tocado = null; }, 0); }
+      if (/^(keydown|input|wheel)$/.test(n)) cambio = null;
+      if (alDia && /^(pointerdown|click|keydown)$/.test(n)) alDia.soltar(); // lo que abra desde ahora espera lo suyo: una ventana, un documento, otra pestaña
+    }, { capture: true, passive: true });
+  });
+  U.alAbrir = function (m, o) { if (alDia) alDia.tapar(m, o); };
+  U.deAntes = function () { return alDia ? alDia.deAntes() : ''; };
+
+  /** Lleva la cuenta de lo que muestra una pantalla: si es de antes, si ya llegó lo de ahora y qué ventanas lo están esperando. armar(): la pinta desde cero, y devuelve su promesa. */
+  function seguirla(ctx, main, armar) {
+    var a = null, armada = false, otraVez = false /* algo se terminó de guardar mientras abría */, vieja = false, viejo = 0 /* de qué hora es */, fresca = 0 /* cuándo quedó al día */, esperando = false, tapadas = [], reloj = 0, turno = 0, lentas = 0, lento = null, pedidas = {}, letrero = main.querySelector('.al-dia');
+    var yo = {
+      cargar: cargar, refrescar: refrescar, tapar: tapar, esperar: esperar,
+      soltar: function () { if (a) a.soltar(); },
+      deAntes: function () { return vieja ? '_de_las_' + hora(viejo).replace(/\W+/g, '_') : ''; },
+      /** La persona volvió después de un rato: lo que está a la vista puede ser de ayer. Si dejó una ventana abierta, apenas la cierre: mientras tanto lo de atrás no se mueve. */
+      despertar: function () {
+        var v = document.querySelector('dialog[open]');
+        if (vista !== ctx || !armada || vieja || Date.now() - fresca < VIEJO_MS) return;
+        if (v) v.addEventListener('close', function () { setTimeout(yo.despertar, 0); }, { once: true });
+        else if (refrescar()) U.abrio = Date.now(); // empieza otra visita: lo que leyó antes de irse tampoco sirve en las otras pestañas
+      },
+      /** Vuelve a intentar lo que quedó sin poner: no llegó, o la persona estaba escribiendo. siempre === true: también lo que se está esperando, porque venció la sesión y eso no va a llegar. */
+      reanudar: function (siempre) { if (vista === ctx && (siempre === true ? vieja || a.fallo : vieja && !esperando)) refrescar(); }
+    };
+    function decir(texto) {
+      clearTimeout(reloj); letrero.textContent = texto;
+      main.classList.toggle('actualizando', esperando);
+      main.classList.toggle('previa', vieja && a.previa && !ctx.ponerAlDia); // es de antes de guardar algo: se ve apagado. Un formulario no, que ahí está escribiendo
+    }
+    /** Pone o quita algo arriba sin que se corra lo que está mirando. */
+    function sinMover(fn) { var habia = tocables(ctx.root); fn(); enSuSitio(ctx.root, habia); }
+    function quitar(n) { if (n && n.isConnected) sinMover(function () { n.remove(); }); }
+    /** Aviso que se queda pegado arriba, aunque la persona baje. */
+    function fijo(tipo, texto, boton, fn) {
+      var n = U.aviso(tipo, texto);
+      n.classList.add('aviso-fijo'); n.setAttribute('data-al-dia', '1');
+      if (boton) n.appendChild(h('button', { type: 'button', class: 'btn', onClick: fn }, boton));
+      sinMover(function () { var ya = main.querySelector('[data-al-dia]'); if (ya) ya.remove(); main.insertBefore(n, main.querySelector('.mensajes')); });
+      return n;
+    }
+    /** Se va con el siguiente toque. */
+    function avisarCambio() { var n = fijo('adv', 'Llegaron cambios: mire cómo quedó y, si hace falta, ábralo otra vez.'); n.setAttribute('data-cambio', '1'); ctx.root.addEventListener('click', function () { quitar(n); }, { once: true, capture: true }); }
+    /**
+     * Algo que se está esperando de Google: si a los 12 segundos no ha llegado se dice, también en la ventana que lo espera. cual: la consulta, si no es de las que abren la pantalla.
+     * Cuando ya no la espera nadie no se dice nada: pidió la misma con otros datos (otro mes; sin p, si salió de la memoria), o cerró la ventana que la pidió.
+     */
+    function esperar(p, cual) {
+      var l = document.querySelectorAll('dialog[open]'), lenta = false, demora;
+      function ya() { clearTimeout(demora); if (lenta && !--lentas) quitar(lento); lenta = false; }
+      if (cual && pedidas[cual]) pedidas[cual]();
+      if (!p) return;
+      demora = setTimeout(function () {
+        lenta = true; lentas++;
+        if (!main.querySelector('[data-al-dia]')) lento = fijo('info', LENTO);
+        tapadas.forEach(function (m) { m.cortina.textContent = LENTO; });
+      }, 12000);
+      if (cual) { pedidas[cual] = ya; if (l.length) l[l.length - 1].addEventListener('close', ya, { once: true }); }
+      p.then(ya, ya);
+    }
+
+    /** Desde cero, entregándole lo que ya se había visto hoy. */
+    function cargar() {
+      var mia = a = siempreEspera(ctx) ? API.abrir() : API.abrir(mostro, llego), p = null;
+      clearTimeout(turno); armada = otraVez = vieja = esperando = false; fresca = Date.now(); decir(''); quitar(main.querySelector('[data-al-dia]'));
+      if (cerrarTapadas()) avisarCambio();
+      function termino() { if (mia === a) { armada = true; if (!sinNada() && otraVez && !refrescar()) cargar(); } mia.cerrar(); }
+      setTimeout(function () { if (!p || !p.then) termino(); }, 0); // no dice cuándo termina, o falló de una vez
+      p = armar();
+      if (!p || !p.then) return;
+      esperar(p);
+      p.then(null, function (e) { ctx.avisar('error', e.message || 'Error'); }).then(termino);
+    }
+    /**
+     * Pinta otra vez la pantalla sin quitarle nada a la persona. Lo que no sea de ahora se pide, y mientras llega se ve como estaba y lo dice. Es para cuando llega algo distinto, cuando
+     * un guardado que terminó después la dejó vieja y al intentar de nuevo. desde: ver API.abrir. cerrada: la ventana que se le acaba de cerrar, si había.
+     * → false si no se puede: está a mitad de algo, como escribir los precios.
+     */
+    function refrescar(desde, cerrada) {
+      var fn = ctx.ponerAlDia || ctx.releer, antes = a, b, habia, lados, y = window.scrollY, toque = toco, p;
+      function tablas() { return Array.prototype.slice.call(ctx.root.querySelectorAll('.tabla')); }
+      if (!armada) { otraVez = true; return true; } // todavía está abriendo, y una de sus listas pudo llegar antes de eso: apenas termine
+      b = a = API.abrir(mostro, llego, true, desde); habia = tocables(ctx.root); lados = tablas().map(function (n) { return n.scrollLeft; });
+      p = fn && fn();
+      if (!p || !p.then) { b.soltar(); a = antes; return false; }
+      clearTimeout(turno); quitar(main.querySelector('[data-al-dia]:not([data-cambio])'));
+      if (!b.viejo) { if (!vieja) viejo = U.abrio; actualizando(); } // hasta que se pinte, lo que se ve es lo de antes
+      function pintada(e) {
+        var hay;
+        if (a === b && vista === ctx && !sinNada()) {
+          if (toco === toque) window.scrollTo(0, y);
+          tablas().forEach(function (n, i) { if (lados[i]) n.scrollLeft = lados[i]; });
+          hay = toco === toque ? enSuSitio(ctx.root, habia, y <= 0) : {};
+          b.error = b.error || e || b.fallo;
+          if (b.error) noLlego(cerrada);
+          else if (!b.viejo) { vieja = esperando = false; fresca = Date.now(); decir('Actualizado con lo último'); reloj = setTimeout(decir, 4000, ''); cerrada = cerrada || cerrarTapadas(); }
+          if (cerrada && !b.error) volverAAbrir(porSenas(habia)[cerrada.de] && hay[cerrada.de]); // si antes lo decían dos, el que queda puede ser el otro
+        }
+        b.cerrar();
+      }
+      p.then(function () { pintada(); }, pintada);
+      return true;
+    }
+    /** suyo: lo que había tocado para abrir la ventana, si quedó igual. Se abre otra vez, ya con lo de ahora (y U.sinTocar cuida que ese toque no haga nada más); si no, se dice por qué se cerró. */
+    function volverAAbrir(suyo) {
+      if (suyo && suyo.nodo.getBoundingClientRect().height) { suyo.nodo.focus({ preventScroll: true }); U.sinTocar = true; suyo.nodo.click(); } // si ya no se ve (no queda ninguno marcado) no hay qué abrir
+      if (!document.querySelector('dialog[open]')) avisarCambio();
+    }
+    function mostro(x) { if (x === a) { viejo = x.viejo; actualizando(); } }
+    function actualizando() { vieja = esperando = true; decir(Date.now() - viejo > VIEJO_MS ? 'De las ' + hora(viejo) + ' · actualizando…' : 'Actualizando…'); }
+    /** No llegó, y la pantalla lo dice en vez de lo que mostraba: no queda nada de antes a la vista. */
+    function sinNada() {
+      if (!ctx.root.querySelector('[data-fallo]')) return false;
+      vieja = esperando = false; decir(''); cerrarTapadas();
+      return true;
+    }
+    /** Ya se sabe si lo que se ve es lo de ahora. Con la sesión vencida no hay pantalla: manda el ingreso. */
+    function llego(x) {
+      if (x !== a || vista !== ctx || !vieja || sinNada()) return;
+      clearTimeout(turno);
+      if (!x.error && !x.cambio) { vieja = esperando = false; fresca = Date.now(); decir(''); destapar(); }
+      else if (!desocupada()) turno = setTimeout(llego, 300, x); // nada se mueve debajo del dedo
+      else if (x.cambio && !(x.error && /^(AUTH|FORBIDDEN)$/.test(x.error.code))) ponerla(x); // si falló otra de sus listas, esa se vuelve a pedir: lo que sí llegó no se queda sin ver
+      else setTimeout(function () { if (x === a && vista === ctx && vieja && !sinNada()) noLlego(); }, 0); // si la pantalla esperaba lo mismo (acaba de guardar algo), lo dice ella, y una sola vez
+    }
+    /** m: la ventana que se le acaba de cerrar, si había. */
+    function noLlego(m) {
+      m = cerrarTapadas() || m;
+      if (a.error.code === 'FORBIDDEN') { ctx.recargar(); return; } // le quitaron el permiso: lo que alcanzó a ver no sigue a la vista
+      esperando = false; decir('');
+      fijo('adv', 'No se pudo actualizar: esto es de las ' + hora(viejo) + '.' + (m ? ' Se cerró "' + m.dlg.getAttribute('aria-label') + '" para no guardar con datos de antes.' : ''), 'Intentar de nuevo', function () { if (!refrescar()) ofrecer('No se actualizó: lo que está escribiendo sigue aquí.'); });
+    }
+    function ofrecer(texto) { fijo('info', texto, 'Ver lo nuevo', function () { siPuedeSalir(cargar); }); }
+
+    /** Algo de lo que se ve se está guardando. Lo de una ventana que ya cerró, o de otra pantalla, no cuenta: con Google lento pueden ser minutos. */
+    function guardandoAqui() { return Array.prototype.some.call(document.querySelectorAll('main button, dialog[open] button'), function (b) { return b.guardando; }); }
+    /** Nadie está escribiendo, tocando, copiando un texto, guardando ni mirando una ventana. Si se soltó el botón por fuera de la página, o cerró la lista sin elegir, no avisa: a los 15 segundos se da por suelto. */
+    function desocupada() { return Date.now() - ultimo > (apretado || !window.getSelection().isCollapsed ? 15000 : 700) && !guardandoAqui() && !document.querySelector('dialog[open]:not(.tapada)'); }
+    /** Llegó algo distinto: la pantalla se pone al día en su sitio. */
+    function ponerla(x) {
+      var m = cerrarTapadas();
+      // Si tuvo que esperar mucho (la persona estaba mirando una factura), lo que llegó tampoco es ya lo de ahora: se muestra y se vuelve a pedir
+      if (refrescar(Math.max(x.desde, Date.now() - 60000), m)) return;
+      esperando = false; decir('');
+      ofrecer(m ? 'Esto acaba de cambiar: toque "Ver lo nuevo" y ábralo otra vez.' : 'Hay datos nuevos.');
+    }
+
+    /**
+     * Se abrió una ventana. Las que usan lo que está en la pantalla esperan tapadas a que llegue lo de ahora: con datos de antes no se puede guardar, ni con los de hace un minuto (al
+     * corregir la nota de algo le devolvería el precio que otra persona le acaba de cambiar). o: las opciones de U.modal.
+     */
+    function tapar(m, o) {
+      yo.soltar();
+      var otras = document.querySelectorAll('dialog[open]'), de = otras[otras.length - 2];
+      if (!vieja || o.propia || (de && !tapadas.some(function (x) { return x.dlg === de; }))) return; // la que sale de otra ventana usa lo de esa, que ya es de ahora
+      m.de = !o.aMano && tocado && ctx.root.contains(tocado) ? senas(tocado) : '';
+      m.cortina = m.dlg.insertBefore(h('p', { class: 'cortina', role: 'status', tabindex: '-1' }, lentas ? LENTO : 'Trayendo lo último…'), m.cuerpo);
+      tapadas.push(m);
+      // Apenas termina de armarse, y antes de que se alcance a ver: así se sabe en qué campo puso el cursor. Mientras tanto queda en la cortina: en "Cerrar", un espacio o un Enter la cerraban
+      Promise.resolve().then(function () { if (tapadas.indexOf(m) < 0) return; m.foco = document.activeElement; m.dlg.classList.add('tapada'); m.cortina.focus(); });
+      if (esperando) return;
+      if (a.cambio && !a.error) llego(a); else if (!refrescar()) noLlego(); // ya se sabía que cambió, o que no llegó
+    }
+    function destapar() {
+      tapadas.forEach(function (m) {
+        var aqui = document.activeElement === m.cortina;
+        m.dlg.classList.remove('tapada'); m.cortina.remove();
+        if (aqui && m.foco && m.foco.isConnected) m.foco.focus();
+      });
+      tapadas = [];
+    }
+    /** Cierra la que seguía esperando: se armó con lo de antes. → esa ventana, si había */
+    function cerrarTapadas() {
+      var l = tapadas.filter(function (m) { return m.dlg.open; });
+      tapadas = []; l.forEach(function (m) { m.cerrar(); });
+      return l[0];
+    }
+    ctx.alSalir(cerrarTapadas);
+    return yo;
+  }
+  /** Pide sin afán las listas que usan casi todas las pantallas, con los mismos datos que ellas (si no, la respuesta no les sirve): así también abren de una la primera vez. */
+  var relojAdelanto = 0;
+  function adelantar(ms) {
+    clearTimeout(relojAdelanto);
+    if (!API.DEMO) relojAdelanto = setTimeout(function () {
+      if (document.hidden) { adelantar(20000); return; }
+      var mes = UI.rango('mes', U.hoyISO());
+      API.adelantar([['listarEquipos'], ['listarBodegas'], ['listarTerceros', { tipo: 'cliente' }], ['getCartera'], ['mediosPago'], ['getTasa'], ['getInicio'], ['listarVentas', { desde: mes.desde, hasta: mes.hasta }]]);
+    }, ms);
+  }
+
   // ---------------- versión nueva de la app ----------------
   /*
    * Esta página puede ser de una versión anterior a la publicada: quedó abierta desde ayer, o el internet estaba lento al abrirla y salió la copia de la vez
@@ -380,7 +646,7 @@
   function avisoVersion() {
     return h('div', { class: 'aviso info', role: 'status', 'data-version': '1' }, 'Hay una versión nueva de JOTA. ', h('button', { type: 'button', class: 'btn', onClick: actualizar }, 'Actualizar'));
   }
-  /** En la pantalla que ya está abierta; las que se abran después lo traen (ver pintar). */
+  /** En la pantalla abierta: al pintarla, y apenas se sabe. */
   function ponerAvisoVersion() {
     var m = hayVersion && usuario && app.querySelector('main');
     if (m && !m.querySelector('[data-version]')) m.insertBefore(avisoVersion(), m.querySelector('.mensajes'));
@@ -413,7 +679,7 @@
   function actualizar() {
     // si no alcanzara a quedar, el mensaje o la ventana con lo que escribió saldrían detrás de esta, y al recargar se perderían
     if (UI.guardando()) { vista.avisar('adv', 'Todavía se está guardando lo que estaba haciendo. Apenas termine, toque Actualizar otra vez.'); return; }
-    var cerrada = false, m = U.modal('Actualizar JOTA', { alCerrar: function () { cerrada = true; } });
+    var cerrada = false, m = U.modal('Actualizar JOTA', { propia: true, alCerrar: function () { cerrada = true; } });
     var otraVez = h('button', { type: 'button', class: 'btn btn-pri', onClick: bajar }, 'Intentar de nuevo');
     m.pie.appendChild(h('button', { type: 'button', class: 'btn', onClick: function () { m.cerrar(); } }, 'Seguir con la anterior'));
     m.pie.appendChild(otraVez);
@@ -450,9 +716,16 @@
     a.appendChild(h('div', { style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn btn-peq', 'data-actualizar': '1', onClick: pasosServidor }, 'Ver los pasos')));
     return a;
   }
+  /** Pone el aviso, o lo quita si ya se publicó. */
+  function ponerAvisoServidor() {
+    var m = usuario && app.querySelector('main'), ya = m && m.querySelector('[data-servidor]');
+    if (!m || !!ya === API.servidorViejo()) return;
+    if (ya) { ya.remove(); return; }
+    m.insertBefore(avisoServidorViejo(usuario.rol === 'admin'), m.querySelector('header').nextSibling).setAttribute('data-servidor', '1');
+  }
   /** Los pasos para publicar el servidor, con el código listo para copiar: es el mismo archivo que publica esta versión de la app. */
   function pasosServidor() {
-    var m = U.modal('Actualizar el servidor'), codigo = '', dice = h('span', { class: 'nota', role: 'status' }), msg = h('div', { class: 'mensajes' });
+    var m = U.modal('Actualizar el servidor', { propia: true }), codigo = '', dice = h('span', { class: 'nota', role: 'status' }), msg = h('div', { class: 'mensajes' });
     var copiar = h('button', { type: 'button', class: 'btn btn-pri', 'data-copiar': '1', disabled: true, onClick: function () {
       UI.copiar(codigo).then(function (si) { dice.textContent = si ? 'Copiado: ya lo puede pegar.' : 'El navegador no dejó copiarlo. Use el archivo JOTA_servidor.gs que le entregamos.'; });
     } }, 'Copiar el código nuevo');
@@ -522,8 +795,7 @@
     var ventanas = document.querySelectorAll('dialog[open]'), ficha = ventanas[ventanas.length - 1];
     if (ficha && ficha.releer) ficha.releer();
     else if (ficha) ficha.addEventListener('close', traerAlDia, { once: true }); // esa ventana no sabe traer lo suyo: cuando la cierre se mira qué quedó detrás
-    else if (vista.releer) vista.releer();
-    else if (!sinGuardar() && !app.querySelector('main').escrito) vista.recargar();
+    else if (!alDia.refrescar() && !sinGuardar() && !app.querySelector('main').escrito) vista.recargar();
   });
   /** Se cortó la red al guardar y cerró la ventana: no se sabe si quedó, y la lista de atrás puede no mostrarlo. */
   window.addEventListener('jota:duda', function () {
@@ -532,23 +804,41 @@
     var a = app.querySelector('main > .mensajes').firstChild; a.setAttribute('data-duda', '1');
     a.appendChild(h('button', { type: 'button', class: 'btn', onClick: function () { if (vista) { vista.limpiarAvisos(); vista.recargar(); } } }, 'Traer los datos al día'));
   });
-  API.alEscribir(function () { var a = app.querySelector('[data-duda]'); if (a) a.remove(); }); // ya se guardó algo: la lista viene al día
+  API.alEscribir(function () {
+    var a = app.querySelector('[data-duda]'); if (a) a.remove(); // ya se guardó algo: la lista viene al día
+    if (alDia && API.sesion()) { alDia.reanudar(); adelantar(20000); }
+  });
+  API.alEsperar(function (p, aparte, accion) {
+    var suya = alDia;
+    if (!suya) return;
+    suya.esperar(p, aparte && accion);
+    if (p && aparte) p.then(function () { setTimeout(suya.reanudar, 0); }, function () { /* sigue sin llegar */ }); // ya hay internet: lo que no había llegado se vuelve a pedir
+  });
+  window.addEventListener('online', function () { if (alDia && API.sesion()) alDia.reanudar(); });
+  // La persona volvió: prendió el celular, regresó a esta pestaña, o movió el ratón después de un rato largo sin tocar nada
+  var movio = Date.now();
+  function volvio() { if (!document.hidden && alDia && API.sesion()) alDia.despertar(); }
+  document.addEventListener('visibilitychange', volvio);
+  document.addEventListener('mousemove', function () { var hoy = Date.now(); if (hoy - Math.max(movio, ultimo) > VIEJO_MS) volvio(); movio = hoy; }, { passive: true });
 
   function arrancar() {
-    var s = API.sesion();
+    var s = API.sesion(), espere = null;
     if (!s) { pantallaIngreso(); return; }
-    var espere = U.vaciar(app).appendChild(h('div', { class: 'cargando-inicial', role: 'status' }, 'Verificando la sesión…'));
-    setTimeout(function () { espere.textContent = 'Verificando la sesión… El internet está lento o Google se está demorando. Apenas conteste, la app abre sola.'; }, 12000);
+    function abrir() { espere = null; usuario = s; if (!location.hash) history.replaceState(null, '', '#inicio/resumen'); pintar(); iniciarCampana(); adelantar(1500); }
+    if (API.vigente()) abrir(); // sin esperar a que Google confirme la sesión: si la cerraron antes, la primera respuesta lleva al ingreso
+    else { // hace horas que no se usa: casi seguro ya venció, y quien abrió la página puede ser otra persona
+      espere = U.vaciar(app).appendChild(h('div', { class: 'cargando-inicial', role: 'status' }, 'Verificando la sesión…'));
+      setTimeout(function () { if (espere) espere.textContent = 'Verificando la sesión… El internet está lento o Google se está demorando. Apenas conteste, la app abre sola.'; }, 12000);
+    }
     API.llamar('ping').then(function (d) {
-      usuario = { session: s.session, email: d.email || s.email, nombre: s.nombre, rol: d.rol || s.rol };
-      API.guardarSesion(usuario);
-      if (!location.hash) history.replaceState(null, '', '#inicio/resumen');
-      pintar();
-      iniciarCampana();
+      if (!espere && usuario !== s) return; // salió, o entró otra persona, mientras contestaba
+      var otro = (d.email && d.email !== s.email) || (d.rol && d.rol !== s.rol); // le cambiaron el permiso
+      if (otro) { s = Object.assign({}, API.sesion(), { email: d.email || s.email, rol: d.rol || s.rol }); API.guardarSesion(s); Pantallas.limpiarSesion(); }
+      if (otro || espere) abrir();
+      ponerAvisoServidor();
     }, function (e) {
-      if (e.code === 'AUTH') return; // ya se mostró el ingreso
-      U.vaciar(app).appendChild(h('div', { class: 'ingreso' }, h('div', { class: 'card' }, U.aviso('error', e.message),
-        h('button', { type: 'button', class: 'btn btn-pri', onClick: arrancar }, 'Intentar de nuevo'))));
+      if (!espere || e.code === 'AUTH') return; // si ya abrió, la pantalla dice que no hay internet; si la sesión venció, ya se mostró el ingreso
+      U.vaciar(app).appendChild(h('div', { class: 'ingreso' }, h('div', { class: 'card' }, U.aviso('error', e.message), h('button', { type: 'button', class: 'btn btn-pri', onClick: arrancar }, 'Intentar de nuevo'))));
     });
   }
 

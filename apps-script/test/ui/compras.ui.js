@@ -405,7 +405,7 @@ module.exports = async ({ abrir, assert, foto }) => {
     assert.doesNotMatch(ve[0], /costo|flete_|utilidad/); assert.deepEqual(ve.slice(1), ['FORBIDDEN', 'FORBIDDEN']);
     // si la sesión vence con una ventana abierta, la ventana no queda tapando el ingreso
     await cambiar('admin');
-    await t.ir('compras/porpagar'); await m.accion('nueva-deuda').click();
+    await t.ir('compras/porpagar'); await p.getByRole('button', { name: /^Sin proveedor/ }).click(); await m.accion('nueva-deuda').click();
     await m.campo('¿Qué se debe', m.ventana()).fill('X'); await m.campo('Valor', m.ventana()).fill('1');
     await p.evaluate(() => API.guardarSesion(Object.assign(API.sesion(), { session: 'vencida' })));
     await m.ventana().getByRole('button', { name: 'Guardar' }).click();
@@ -414,7 +414,7 @@ module.exports = async ({ abrir, assert, foto }) => {
     // y si la sesión venció (no salió), la misma persona vuelve a encontrar lo que estaba haciendo: la ventana con lo escrito y los borradores
     await p.click('[data-entrar="admin"]'); await p.waitForSelector('.btn-jota');
     assert.equal(await m.campo('¿Qué se debe', m.ventana()).inputValue(), 'X');
-    await p.keyboard.press('Escape'); await m.ventana().waitFor({ state: 'detached' });
+    assert.match(await m.guardar('Guardar'), /^Anotado: X por \$ 1\./, 'filtrando lo que no tiene proveedor, la deuda nueva tampoco lo lleva');
     await t.ir('compras/lote'); await m.campo('Producto').fill('IPHONE 99'); await p.waitForTimeout(300);
     await p.evaluate(() => API.guardarSesion(Object.assign(API.sesion(), { session: 'vencida' })));
     await t.ir('compras/porpagar'); await p.getByText('Su sesión venció').waitFor();

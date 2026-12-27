@@ -162,7 +162,7 @@ module.exports = async ({ abrir, assert, foto }) => {
     await elegir('gama'); await t.dice(t.v.locator('.envio'), 'CLIENTE GAMA no tiene WhatsApp guardado.');
     await p.evaluate(() => UI.olvidar()); await agregar.click(); await p.waitForFunction(() => fichas.length > 0); await elegir('alfa'); await ficha();
     await t.dice(t.v.locator('.envio-det'), 'Al guardar queda listo para enviar al 300 000 0002.');
-    await elegir('gama'); await agregar.click(); await t.dice(t.v.locator('.envio-det'), '300 111 2233'); assert.equal(await fichasAbiertas(), habia + 2, 'la que llegó tarde no se abrió');
+    await elegir('gama'); await agregar.click(); await ficha(); await t.dice(t.v.locator('.envio-det'), '300 111 2233'); assert.equal(await fichasAbiertas(), habia + 2, 'la que llegó tarde no se abrió');
     await elegir('alfa'); await t.dice(t.v.locator('.envio-det'), '300 000 0002'); await elegir('gama'); await t.dice(t.v.locator('.envio-det'), '300 111 2233');
     await t.v.getByRole('button', { name: 'Cancelar' }).click();
 

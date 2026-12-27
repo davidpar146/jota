@@ -25,9 +25,9 @@ En `localhost` se puede probar con datos reales si existe `demo-data.local.json`
 | `index.html`, `styles.css` | Estructura y estilos. Cada módulo tiene su bloque marcado en `styles.css` |
 | `config.js` | `API_URL` (dirección `/exec` del servidor) y `OAUTH_CLIENT_ID` |
 | `util.js` (`U`) | Ayudas: crear elementos sin riesgo, formatos, fechas, IMEI, ventanas |
-| `api.js` (`API`) | Llamadas al servidor: tiempo límite, un reintento y número de operación para no guardar dos veces |
+| `api.js` (`API`) | Llamadas al servidor: tiempo límite, un reintento, número de operación para no guardar dos veces y lo último que contestó cada lista (solo en la memoria de la pestaña) |
 | `menu.js` | Menú radial y las opciones de cada rol. Solo la sección abierta se llena de su color, unida a sus opciones; la pantalla donde está va oscura, con «Está aquí» |
-| `app.js` | Ingreso, encabezado, rutas (`#seccion/opcion?parametros`), campana de avisos y aviso de versión nueva |
+| `app.js` | Ingreso, encabezado, rutas (`#seccion/opcion?parametros`), campana de avisos, aviso de versión nueva y lo de antes a la vista mientras llega lo de ahora (`seguirla`) |
 | `screens.js` (`Pantallas`) | Inventario, traslados, recepción, bodegas, bitácora y piezas comunes (tablas, tarjetas) |
 | `modulos/ui.js` (`UI`) | Controles compartidos: cliente, medio de pago, pagos, margen, periodo, selector de equipos, botón de guardar |
 | `modulos/*.js` | Un archivo por módulo: ventas, cartera, consignacion, clientes, precios, equipos, compras, bancos, gastos, plan, resumen, control, cargar (el Excel de datos), ayuda, documentos |

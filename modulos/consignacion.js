@@ -30,11 +30,11 @@
   // ---------- piezas ----------
   function espacio(cont) { var z = h('div', { class: 'pila cs' }, h('div', { class: 'card vacio' }, 'Cargando…')); cont.appendChild(z); return z; }
   function fallo(zona, e, otraVez) {
-    U.vaciar(zona).appendChild(h('div', { class: 'card pila' }, U.aviso('error', (e && e.message) || 'Ocurrió un error.'), h('div', null, h('button', { type: 'button', class: 'btn', onClick: otraVez }, 'Intentar de nuevo'))));
+    U.vaciar(zona).appendChild(h('div', { class: 'card pila', 'data-fallo': '1' }, U.aviso('error', (e && e.message) || 'Ocurrió un error.'), h('div', null, h('button', { type: 'button', class: 'btn', onClick: otraVez }, 'Intentar de nuevo'))));
   }
-  /** Ventana de "quedó guardado" con los siguientes pasos a un toque. pasos: [{texto, id, clase, clic}] */
-  function quedo(titulo, cuerpo, pasos) {
-    var v = U.modal(titulo);
+  /** Ventana de "quedó guardado" con los siguientes pasos a un toque. pasos: [{texto, id, clase, clic}]; o: lo de U.modal, si no es de algo recién guardado */
+  function quedo(titulo, cuerpo, pasos, o) {
+    var v = U.modal(titulo, o || { propia: true });
     v.dlg.classList.add('cs-quedo');
     cuerpo.forEach(function (n) { if (n) v.cuerpo.appendChild(n); });
     pasos.filter(Boolean).forEach(function (p) { v.pie.appendChild(h('button', { type: 'button', class: 'btn ' + (p.clase || ''), 'data-paso': p.id, onClick: function () { v.cerrar(); if (p.clic) p.clic(); } }, p.texto)); });
@@ -68,28 +68,24 @@
   var BORRADOR = 'entrega_borrador'; // sessionStorage, con el prefijo jota_ que pone U.store
 
   Pantallas.S.consignacion = function (ctx) {
-    var memoria = null, pest = null;
+    var pest = null;
     var m = {
       ctx: ctx, calle: { sem: '', texto: '', sel: {}, ver: TANDA }, entrega: entregaVacia(), historial: { estado: '', texto: '', cliente: '', ver: TANDA },
-      /** Lo que está en la calle: se pide al abrir y otra vez después de cada guardado. */
-      abiertas: function () {
-        if (!memoria) { memoria = API.llamar('historialConsignaciones', { estado: 'en_consignacion' }); memoria.then(null, function () { memoria = null; }); }
-        return memoria;
-      },
-      olvidar: function () { memoria = null; },
+      /** Lo que está en la calle: se pide al abrir, otra vez después de cada guardado y, si lleva rato aquí, al volver a esta pestaña: se factura el precio que se ve. */
+      abiertas: function () { return API.llamar('historialConsignaciones', { estado: 'en_consignacion' }, { sirve: Math.min(300000, UI.deLaVisita()) }); },
       /** false si, mientras se guardaba, la persona ya pasó a otra pantalla. */
       abierta: function () { return ctx.root.isConnected; },
       /** Abre (o vuelve a pintar) una pestaña y deja la dirección al día. */
       ver: function (id) { if (!m.abierta()) { ctx.ir('cartera', 'consignacion', { tab: id }); return; } url(id); pest.ver(id, true); },
-      /** Trae los datos otra vez y repinta la pestaña abierta en el mismo sitio: quien va por la mitad de la lista no pierde el lugar. */
-      refrescar: function () { memoria = null; if (!m.abierta()) return; if (m.repintar) m.repintar(); else pest.ver(pest.actual(), true); },
-      repintar: null,
+      /** Trae los datos otra vez y pone al día la pestaña abierta en su sitio: quien va por la mitad de la lista, o está escribiendo, no pierde nada. */
+      refrescar: function () { if (!m.abierta()) return null; if (m.repintar) return m.repintar(); pest.ver(pest.actual(), true); return m.espera; },
+      repintar: null, espera: null, // los pone cada pestaña: cómo se pone al día, y la promesa de cuando termina de abrir
       entregarEstos: function (ids, cliente) {
         if (!m.abierta()) { ctx.ir('cartera', 'consignacion', { tab: 'entregar', t: cliente, equipos: ids.join(',') }); return; }
         m.entrega = entregaVacia(); m.entrega.pedidos = ids; m.entrega.cliente = cliente || ''; m.ver('entregar');
       }
     };
-    ctx.releer = function () { if (pest.actual() !== 'entregar') m.refrescar(); }; // la entrega que está armando no se toca
+    ctx.releer = m.refrescar;
     function url(id) { ctx.ir('cartera', 'consignacion', { tab: id === 'calle' ? '' : id }, true); }
     if (ctx.params.tab === 'entregar') { m.entrega.cliente = ctx.params.t || ''; m.entrega.pedidos = String(ctx.params.equipos || '').split(',').filter(Boolean); }
     else if (ctx.params.tab === 'historial') m.historial.cliente = ctx.params.t || '';
@@ -101,6 +97,7 @@
       { id: 'historial', texto: 'Historial', pintar: function (c) { m.repintar = null; historial(m, c); } }
     ], { actual: ctx.params.tab, alCambiar: url });
     ctx.root.appendChild(pest.nodo);
+    return m.espera;
   };
 
   // =====================================================================================================
@@ -156,36 +153,31 @@
   }
 
   function enLaCalle(m, cont) {
-    var ctx = m.ctx, st = m.calle, zona = espacio(cont);
-    cargar();
+    var ctx = m.ctx, st = m.calle, zona = espacio(cont), poner = null; // poner: la lista nueva donde ya está todo armado, sin rehacer el buscador
+    m.espera = cargar();
     m.repintar = cargar;
 
     function cargar() {
       zona.setAttribute('aria-busy', 'true');
-      Promise.all([m.abiertas(), P.bodegas()]).then(function (r) { armar(r[0] || [], r[1] || []); }, function (e) { fallo(zona, e, function () { m.olvidar(); cargar(); }); })
-        .then(function () { zona.removeAttribute('aria-busy'); });
+      return Promise.all([m.abiertas(), P.bodegas()]).then(function (r) { var l = r[0] || []; if (!poner || !l.length) armar(l, r[1] || []); else poner(l, r[1] || []); return true; }, function (e) {
+        if (poner && U.deAntes()) return; // sigue a la vista lo de antes, y arriba ya lo dice
+        poner = null; fallo(zona, e, cargar);
+      }).then(function (bien) { zona.removeAttribute('aria-busy'); return bien; });
     }
 
     function armar(lista, bodegas) {
-      var porId = {}, cajas = {};
-      lista.forEach(function (x) { porId[x.id] = x; });
-      Object.keys(st.sel).forEach(function (id) { if (!porId[id]) delete st.sel[id]; });
+      var cajas = {};
+      soltarLosQueNoEstan();
       var suyo = st.cliente && lista.filter(function (x) { return x.cliente_id === st.cliente; })[0], sinNada = st.cliente && !suyo;
       if (suyo) st.texto = suyo.cliente;
-      st.cliente = '';
+      st.cliente = ''; poner = null;
       U.vaciar(zona);
       if (!lista.length) {
         zona.appendChild(h('section', { class: 'card vacio' }, h('p', null, 'No hay equipos en consignación. Cuando le deje equipos a un cliente para vender, aparecen aquí con sus días.'),
           h('button', { type: 'button', class: 'btn btn-pri', onClick: function () { m.ver('entregar'); } }, 'Entregar equipos')));
         return;
       }
-      var clientes = {}; lista.forEach(function (x) { clientes[x.cliente_id] = 1; });
-      var nClientes = Object.keys(clientes).length, ab = sumar(lista, 'abonado');
-      zona.appendChild(h('div', { class: 'kpis cs-kpis' },
-        P.kpi('En la calle', cuantos(lista.length), nClientes === 1 ? 'con 1 cliente' : 'con ' + nClientes + ' clientes'),
-        P.kpi('Por cobrar', U.cop(sumar(lista, 'saldo')), ab ? 'ya abonaron ' + U.cop(ab) : 'según el precio pactado')));
-
-      var zChips = h('div'), zMsg = h('div', { class: 'mensajes', 'aria-live': 'polite' }), zLista = h('div', { class: 'cs-clientes' }), zMas = h('div', { class: 'mas' });
+      var zKpis = zona.appendChild(h('div', { class: 'kpis cs-kpis' })), zChips = h('div'), zMsg = h('div', { class: 'mensajes', 'aria-live': 'polite' }), zLista = h('div', { class: 'cs-clientes' }), zMas = h('div', { class: 'mas' });
       var busca = UI.buscador('Buscar cliente, modelo o IMEI', function (t) {
         var l = UI.codigosPegados(t);
         if (l && l.length > 1 && l.every(function (x) { return /^\d{15}$/.test(x); })) { marcarPegados(t); return; } // el teclado del celular pega sin avisar
@@ -198,16 +190,18 @@
         if (marcarPegados(busca.input.value)) return;
         var c = UI.codigo(busca.input.value);
         if (marcarCodigo(c)) return;
-        if (/^\d{12,}$/.test(c)) noEsta(c);
+        if (/^\d{12,}$/.test(c)) noEsta(c, U.deAntes());
         st.texto = busca.input.value.trim(); st.ver = TANDA; pintar();
         if (!visibles().length) busca.input.select(); // el siguiente que lea el lector lo reemplaza
       });
       busca.input.addEventListener('paste', function (e) { if (marcarPegados(e.clipboardData && e.clipboardData.getData('text'))) e.preventDefault(); });
-      function noEsta(c) { U.pitido(true); U.vaciar(zMsg).appendChild(U.aviso('adv', 'El equipo ' + UI.codigo(c) + ' no está en consignación.')); }
+      function noEsta(c, deAntes) { U.pitido(true); U.vaciar(zMsg).appendChild(U.aviso('adv', 'El equipo ' + UI.codigo(c) + ' no está en consignación.' + (deAntes ? P.DE_ANTES : ''))); }
       var cam = h('button', { type: 'button', class: 'btn', 'aria-label': 'Escanear un equipo para marcarlo', onClick: function () {
+        var deAntes = U.deAntes(); // con la cámara abierta la pantalla no se pone al día sola
+        if (deAntes) ctx.releer().then(function (bien) { if (bien) deAntes = ''; });
         UI.escanear({ equipo: deCodigo, escribir: function () { busca.input.focus(); }, alLeer: function (c) {
           var si = marcarCodigo(c);
-          if (!si) noEsta(c);
+          if (!si) noEsta(c, deAntes);
           var dicho = Array.prototype.map.call(zMsg.children, function (n) { return n.textContent; }); // dos, si era de otro cliente y se desmarcó lo anterior
           return { tipo: si && dicho.length < 2 ? 'ok' : 'adv', texto: dicho.join(' '), van: marcados().length };
         } });
@@ -221,14 +215,18 @@
       var barra = h('div', { class: 'barra-total cs-barra oculto' }, txtBarra, h('div', { class: 'cs-barra-bot' },
         h('button', { type: 'button', class: 'btn', 'data-accion': 'desmarcar', onClick: function () { st.sel = {}; pintarMarcas(); } }, 'Desmarcar'),
         h('button', { type: 'button', class: 'btn', 'data-accion': 'devolvio', onClick: function () { devolvio(m, marcados(), bodegas.filter(function (b) { return !P.esConsig(b); }), hecho); } }, 'Devolvió'), bVendio));
-      zona.appendChild(barra);
+      zona.appendChild(h('div', { class: 'barra-tras-pie' }, barra));
       pintar();
       if (sinNada) zMsg.appendChild(U.aviso('info', 'Ese cliente no tiene equipos en la calle en este momento.'));
-      var corregido = zLista.querySelector('.cs-ent > .aviso');
-      if (corregido) corregido.scrollIntoView({ block: 'nearest' });
+      poner = function (l, b) {
+        var antes = marcados();
+        lista = l; bodegas = b; soltarLosQueNoEstan(); pintar();
+        P.desmarcados(ctx, barra, antes.filter(function (x) { return !st.sel[x.id]; }), 'en la calle');
+      };
 
-      /** Lo que se acaba de registrar sale de la lista de una vez; los totales llegan enseguida con la lista nueva del servidor. */
-      function hecho() { lista = lista.filter(function (x) { return !st.sel[x.id]; }); st.sel = {}; pintar(); m.refrescar(); }
+      function soltarLosQueNoEstan() { var hay = {}; lista.forEach(function (x) { hay[x.id] = 1; }); Object.keys(st.sel).forEach(function (id) { if (!hay[id]) delete st.sel[id]; }); }
+      /** Lo que se acaba de registrar sale de la lista de una vez; lo demás llega enseguida con la lista nueva del servidor. */
+      function hecho() { lista = lista.filter(function (x) { return !st.sel[x.id]; }); st.sel = {}; U.vaciar(zMsg); pintar(); m.refrescar(); }
       function marcados() { return lista.filter(function (x) { return st.sel[x.id]; }); }
       function visibles() { return lista.filter(function (x) { return (!st.sem || x.semaforo === st.sem) && (!st.texto || contiene(x, st.texto)); }); }
 
@@ -264,7 +262,7 @@
         if (suyos.length) { marcar(suyos, true); if (cajas[suyos[0].id]) cajas[suyos[0].id].scrollIntoView({ block: 'center' }); } else U.vaciar(zMsg);
         zMsg.appendChild(U.aviso(otros || no.length ? 'adv' : 'ok', [suyos.length ? (suyos.length === 1 ? 'Marcado: ' + nombreDe(suyos[0]) + ', de ' : 'Marcados ' + suyos.length + ' equipos de ') + suyos[0].cliente + '.' : 'No se marcó ninguno.',
           otros ? (otros === 1 ? 'Otro es de otro cliente' : 'Otros ' + otros + ' son de otros clientes') + ': se registra un cliente a la vez.' : '',
-          no.length ? 'No ' + (no.length === 1 ? 'está' : 'están') + ' en consignación: ' + no.join(', ') + '.' : ''].filter(Boolean).join(' ')));
+          no.length ? 'No ' + (no.length === 1 ? 'está' : 'están') + ' en consignación: ' + no.join(', ') + '.' + (U.deAntes() ? P.DE_ANTES : '') : ''].filter(Boolean).join(' ')));
         return true;
       }
       function pintarMarcas() {
@@ -280,20 +278,36 @@
       function deCliente(id) { return visibles().filter(function (x) { return x.cliente_id === id; }); }
       function textoTodos(id) { var s = deCliente(id); return s.every(function (x) { return st.sel[x.id]; }) ? 'Desmarcar todos' : 'Marcar los ' + s.length; }
 
+      function totales() {
+        var clientes = {}, n, ab = sumar(lista, 'abonado');
+        lista.forEach(function (x) { clientes[x.cliente_id] = 1; });
+        n = Object.keys(clientes).length;
+        U.vaciar(zKpis).appendChild(P.kpi('En la calle', cuantos(lista.length), n === 1 ? 'con 1 cliente' : 'con ' + n + ' clientes'));
+        zKpis.appendChild(P.kpi('Por cobrar', U.cop(sumar(lista, 'saldo')), ab ? 'ya abonaron ' + U.cop(ab) : 'según el precio pactado'));
+      }
       function pintar() {
         var fil = visibles(), n = function (s) { return lista.filter(function (x) { return x.semaforo === s; }).length; };
+        totales();
         U.vaciar(zChips).appendChild(chips([{ id: '', texto: 'Todos', n: lista.length }, { id: 'rojo', texto: 'Rojo', punto: 'rojo', n: n('rojo') }, { id: 'amarillo', texto: 'Amarillo', punto: 'amarillo', n: n('amarillo') }, { id: 'verde', texto: 'Al día', punto: 'verde', n: n('verde') }],
           st.sem, function (s) { st.sem = s; st.ver = TANDA; pintar(); }, 'Filtrar por días'));
         cajas = {};
         U.vaciar(zLista); U.vaciar(zMas);
         var van = 0, faltan = 0, grupos = porCliente(fil);
         grupos.forEach(function (c) { if (van < st.ver) { zLista.appendChild(tarjetaCliente(c)); van += c.items.length; } else faltan++; });
-        st.corregido = null; // el aviso de lo corregido se muestra una sola vez
+        var corregido = st.corregido && zLista.querySelector('.cs-ent > .aviso');
+        // El aviso de lo corregido se queda unos segundos: con la lista de antes a la vista, después de guardar se pinta dos veces seguidas
+        if (corregido && !st.corregido.visto) { st.corregido.visto = Date.now(); corregido.scrollIntoView({ block: 'nearest' }); } else if (!corregido || Date.now() - st.corregido.visto > 10000) st.corregido = null;
         if (!fil.length) zLista.appendChild(h('div', { class: 'card vacio' }, 'Ningún equipo en la calle coincide con lo que busca.'));
         if (faltan) zMas.appendChild(h('button', { type: 'button', class: 'btn', onClick: function () { st.ver += TANDA; pintar(); } }, 'Ver más (' + (faltan === 1 ? '1 cliente' : faltan + ' clientes') + ')'));
         pintarMarcas();
       }
 
+      /** Con la lista de antes el mensaje no sale: la ventana espera tapada a lo de ahora. */
+      function cobrar(c) {
+        function mandar() { UI.whatsapp(c.telefono, mensajeCobro(porCliente(lista.filter(function (x) { return x.cliente_id === c.id; }))[0])); }
+        if (!U.deAntes()) { mandar(); return; }
+        quedo('Cobrar por WhatsApp', [U.aviso('info', 'El mensaje para ' + c.nombre + ' está listo.')], [{ texto: 'Ahora no', id: 'no' }, { texto: 'Enviar el mensaje', id: 'enviar', clase: 'btn-pri', clic: mandar }], { aMano: true });
+      }
       function tarjetaCliente(c) {
         var valor = sumar(c.items, 'precio_pactado'), abonado = sumar(c.items, 'abonado'), n = c.items.length, sin = c.items.filter(function (x) { return !x.precio_pactado; }).length;
         return h('section', { class: 'card cs-cliente', 'data-cliente': c.id },
@@ -302,7 +316,7 @@
             semaforo(c.peor)),
           c.entregas.map(function (e) { return bloqueEntrega(e, c.entregas.length > 1); }),
           h('div', { class: 'cs-pie' },
-            h('button', { type: 'button', class: 'btn', 'data-accion': 'whatsapp', onClick: function () { UI.whatsapp(c.telefono, mensajeCobro(porCliente(lista.filter(function (x) { return x.cliente_id === c.id; }))[0])); } }, 'Cobrar / preguntar por WhatsApp'),
+            h('button', { type: 'button', class: 'btn', 'data-accion': 'whatsapp', onClick: function () { cobrar(c); } }, 'Cobrar / preguntar por WhatsApp'),
             n > 1 ? h('button', { type: 'button', class: 'btn', 'data-todos': c.id, onClick: function () { var s = deCliente(c.id); marcar(s, !s.every(function (x) { return st.sel[x.id]; })); } }, '') : null,
             UI.telefonoWa(c.telefono) ? null : h('button', { type: 'button', class: 'btn', 'data-accion': 'telefono', onClick: function () { ponerTelefono(c.id); } }, 'Agregar teléfono'),
             UI.telefonoWa(c.telefono) ? null : h('p', { class: 'nota' }, 'No tiene teléfono guardado: WhatsApp le va a pedir que elija el contacto.')));
@@ -390,7 +404,7 @@
       ],
       datos: function () {
         var precios = {}, falta = porPagar(), lista;
-        items.forEach(function (x, i) { var n = campos[i].valor(); UI.falta(!n, 'Escriba el precio de ' + nombreDe(x) + '.'); if (n !== x.precio_pactado) precios[x.id] = n; });
+        items.forEach(function (x, i) { var n = campos[i].valor(); UI.falta(!n, 'Escriba el precio de ' + nombreDe(x) + '.'); precios[x.id] = n; }); // también si es el pactado: si otra persona lo cambió hace un momento, se factura el que se ve
         lista = falta ? pagos.valor() : [];
         UI.falta(lista === null, 'Elija el medio de pago y escriba el valor de cada pago.');
         var resta = falta - (falta ? pagos.sumaCop() : 0), usdt = lista.some(function (p) { return p.tasa; });
@@ -465,11 +479,18 @@
   function corregir(m, x) {
     var precio = UI.campoDinero('Precio pactado', { valor: x.precio_pactado || null });
     var fecha = UI.campoFecha('Fecha de entrega', { valor: x.fecha_entrega, vacia: true }), nota = UI.campoTexto('Nota', { max: 300, valor: x.nota, ejemplo: 'Sale en la remisión' }), recibe = UI.campoRecibe({ valor: x.recibe });
+    function escrito() { return { precio_pactado: precio.valor(), fecha_entrega: fecha.valor(), recibe: recibe.valor(), nota: nota.valor() }; }
+    var estaba = escrito();
     ventana({
       titulo: 'Corregir consignación', accion: 'editarConsignacion',
       cuerpo: [listaCorta([x]), h('div', { class: 'campos' }, precio.nodo, fecha.nodo), recibe.nodo, nota.nodo,
         h('p', { class: 'nota' }, (x.lote ? 'La fecha, quién recibió y la nota son de toda la entrega ' + x.lote + ' y cambian en todos sus equipos. ' : '') + 'Si el equipo no debió salir, márquelo y toque "Devolvió": queda en el historial.')],
-      datos: function () { UI.falta(!precio.valor(), 'Escriba el precio pactado.'); return { id: x.id, precio_pactado: precio.valor(), fecha_entrega: fecha.valor(), recibe: recibe.valor(), nota: nota.valor() }; },
+      datos: function () {
+        var hoy = escrito(), d = { id: x.id };
+        UI.falta(!hoy.precio_pactado, 'Escriba el precio pactado.');
+        Object.keys(hoy).forEach(function (k) { if (hoy[k] !== estaba[k]) d[k] = hoy[k]; }); // solo lo que cambió: lo demás pudo cambiarlo otra persona hace un momento
+        return d;
+      },
       alGuardar: function (d) {
         // El aviso va debajo del equipo corregido: quien corrige varios no pierde el lugar en la lista.
         m.calle.corregido = { id: x.id, texto: 'Corregido: queda en ' + U.cop(d.precio_pactado) + (d.fecha_entrega ? ', entregado el ' + U.fecha(d.fecha_entrega) : '') + '.' + (x.lote && x.soporte_enviado && !d.soporte_enviado ? ' La remisión ' + x.lote + ' ya se había enviado: envíela otra vez.' : '') };
@@ -486,7 +507,8 @@
 
   function entregar(m, cont) {
     var ctx = m.ctx, st = m.entrega, zona = espacio(cont);
-    Promise.all([UI.equipos(), UI.terceros('cliente')]).then(function (r) { armar(r[0] || []); }, function (e) { fallo(zona, e, function () { m.ver('entregar'); }); });
+    function traer() { return Promise.all([UI.equipos(), UI.terceros('cliente')]); }
+    m.espera = traer().then(function (r) { if (zona.isConnected) armar(r[0] || []); /* si ya está en otra pestaña, no le quita lo de ponerse al día */ }, function (e) { fallo(zona, e, function () { m.ver('entregar'); }); });
 
     function armar(inventario) {
       var porId = {}, espera = null, msg = h('div', { class: 'mensajes' });
@@ -505,7 +527,8 @@
       var cli = UI.campoTercero(ctx, { valor: st.cliente, alElegir: function (t) { var otro = st.cliente !== (t ? t.id : ''); st.cliente = t ? t.id : ''; st.quien = t ? t.nombre : ''; st.base = null; st.tocado = !!st.margen; pintarCliente(t); recibe.cliente(t); st.items.forEach(function (x) { x.para = null; if (otro) soltarPrecio(x); notas(x); }); pintarMargen(); pintarBarra(); cotizar(); if (otro) guardarBorrador(); } });
       var sel = UI.selectorEquipos({
         equipos: inventario, filtro: libre, elegido: function (e) { return st.items.some(function (x) { return x.id === e.id; }); },
-        alAgregar: function (e) { agregar(e); }, alQuitar: function (e) { quitar(e.id); }
+        alAgregar: function (e) { agregar(e); }, alQuitar: function (e) { quitar(e.id); },
+        alDia: function () { return traer().then(function (r) { ponerInventario(r[0]); }); }
       });
       var fecha = UI.campoFecha('Fecha de entrega', { valor: st.fecha, alCambiar: function (v) { st.fecha = v; guardarBorrador(); } });
       var recibe = UI.campoRecibe({ valor: st.recibe, alCambiar: function () { st.recibe = recibe.valor(); guardarBorrador(); } });
@@ -524,14 +547,12 @@
         /** Si el servidor no deja (otra persona vendió o entregó uno hace un segundo), se vuelve a leer el inventario y se marca cuál fue. */
         alFallar: function (e) {
           if (e.code === 'RED' || e.code === 'AUTH') return; // no se sabe si quedó: si quedó, esos equipos ya figuran entregados, pero en esta misma entrega
-          UI.equipos().then(function (l) {
-            st.items.forEach(function (x) { var hoy = l.filter(function (y) { return y.id === x.id; })[0]; x.fuera = !hoy || !libre(hoy); notas(x); });
-            sel.equipos(l);
-          }, function () { /* sin señal: el mensaje del servidor ya dice qué pasó */ });
+          UI.equipos().then(ponerInventario, function () { /* sin señal: el mensaje del servidor ya dice qué pasó */ });
         },
         alGuardar: function (d) {
-          if (st.empezada) U.store.del(BORRADOR);
-          m.olvidar(); m.entrega = entregaVacia();
+          var b = U.store.get(BORRADOR);
+          if (st.empezada && b && b.de === st.de) U.store.del(BORRADOR); // si mientras se guardaba salió y empezó otra, lo guardado ya es de esa
+          m.entrega = entregaVacia();
           if (m.abierta()) m.ver('entregar');
           quedo('Entrega ' + d.lote + ' registrada', [
             U.aviso('ok', d.cliente + ' recibió ' + cuantos(d.equipos) + ' en consignación por ' + U.cop(d.total_cop) + '.'),
@@ -553,12 +574,30 @@
       cli.listo.then(function () { if (!cli.item()) { st.cliente = ''; st.items.forEach(function (x) { notas(x); }); } else { st.quien = cli.item().nombre; pintarMargen(); } }, function () { /* ya se avisó */ });
       m.abiertas().then(null, function () { /* en segundo plano: solo sirve para decir qué tiene ya el cliente */ });
 
+      /** Lo de ahora, sin tocar lo que está armando: ni los precios, ni lo escrito, ni el borrador. */
+      m.repintar = function () {
+        return traer().then(function (r) { ponerInventario(r[0]); cli.items(r[1]); return pintarCliente(cli.item()); }, function () { /* sigue la lista que había, y arriba lo dice */ });
+      };
+      /** El que ya no se puede entregar sigue en la lista y dice por qué: lo quita la persona. */
+      function ponerInventario(l) {
+        inventario = l; porId = {};
+        l.forEach(function (e) { porId[e.id] = e; });
+        st.items.forEach(function (x) {
+          var hoy = porId[x.id], en = document.activeElement;
+          if (hoy) x.eq = hoy;
+          x.fuera = !hoy || !libre(hoy);
+          notas(x, x.campo && en === x.campo.input ? 'precio' : x.mar && en === x.mar.input ? 'margen' : '');
+        });
+        sel.equipos(l);
+      }
+
       /** Lo que se va armando se guarda con cada cambio: si sale a mirar otra cosa, se recarga la página o vence el ingreso, al volver puede seguir. */
       function guardarBorrador() {
         if (zOferta.firstChild && !st.items.length) return; // todavía no ha empezado otra: la que quedó a medias se sigue ofreciendo
         st.empezada = true; U.vaciar(zOferta);
         if (!st.items.length) { U.store.del(BORRADOR); return; }
-        U.store.set(BORRADOR, { usuario: ctx.usuario.email, cuando: U.ahoraISO(), cliente: st.cliente, nombre: st.quien, fecha: st.fecha, nota: st.nota, recibe: st.recibe, margen: st.margen,
+        st.de = st.de || API.nuevaOp();
+        U.store.set(BORRADOR, { de: st.de, usuario: ctx.usuario.email, cuando: U.ahoraISO(), cliente: st.cliente, nombre: st.quien, fecha: st.fecha, nota: st.nota, recibe: st.recibe, margen: st.margen,
           items: st.items.map(function (x) { return { id: x.id, precio: x.precio, aMano: x.aMano, margen: x.margen }; }) });
       }
       function ofrecer() {
@@ -571,7 +610,7 @@
             h('button', { type: 'button', class: 'btn', onClick: function () { U.store.del(BORRADOR); U.vaciar(zOferta); } }, 'Descartarla'))));
       }
       function retomar(b) {
-        st.cliente = b.cliente; st.quien = b.nombre; st.fecha = b.fecha; st.nota = b.nota; st.recibe = b.recibe || ''; st.margen = b.margen || null; st.tocado = !!st.margen; st.base = null; st.empezada = true;
+        st.cliente = b.cliente; st.quien = b.nombre; st.fecha = b.fecha; st.nota = b.nota; st.recibe = b.recibe || ''; st.margen = b.margen || null; st.tocado = !!st.margen; st.base = null; st.empezada = true; st.de = b.de;
         st.items = b.items.map(function (x) { return { id: x.id, precio: x.precio, aMano: x.aMano, margen: x.margen || null, cot: null, para: null, pidiendo: false }; });
         st.pedidos = b.items.map(function (x) { return x.id; }).filter(function (id) { return !porId[id] || !libre(porId[id]); }); // al armar se dice cuál ya no se puede entregar
         armar(inventario);
@@ -579,8 +618,8 @@
 
       function pintarCliente(t) {
         U.vaciar(infoCli);
-        if (!t) return;
-        m.abiertas().then(function (l) {
+        if (!t) return null;
+        return m.abiertas().then(function (l) {
           var suyos = (l || []).filter(function (x) { return x.cliente_id === t.id; });
           U.vaciar(infoCli);
           if (!suyos.length || st.cliente !== t.id) return;
@@ -683,9 +722,9 @@
           x.margen = mg; x.aMano = false; x.precio = sugerido(x); cambio(x, 'margen');
         } });
         if (x.mar) { x.mar.input.setAttribute('aria-label', 'Margen de ' + quien); x.mar.input.addEventListener('blur', function () { margenDe(x); }); } // al salir muestra el que de verdad quedó
-        x.det = h('div', { class: 'cs-det' });
+        x.det = h('div', { class: 'cs-det' }); x.sub = h('small');
         x.nodo = h('div', { class: 'cs-elegido', 'data-eq': x.id },
-          h('div', { class: 'cs-elegido-cab' }, h('span', { class: 'cs-eq-txt' }, h('b', null, x.eq.producto), h('small', null, [detalleDe(x.eq), x.eq.bodega, x.eq.estado === 'reparacion' ? 'En servicio técnico' : ''].filter(Boolean).join(' · '))),
+          h('div', { class: 'cs-elegido-cab' }, h('span', { class: 'cs-eq-txt' }, h('b', null, x.eq.producto), x.sub),
             h('button', { type: 'button', class: 'btn btn-peq btn-peligro', 'aria-label': 'Quitar ' + quien, onClick: function () { quitar(x.id); } }, 'Quitar')),
           h('div', { class: 'cs-elegido-precio' }, x.campo.nodo, x.mar ? x.mar.nodo : null, x.det));
         notas(x);
@@ -702,6 +741,7 @@
        */
       function notas(x, desde) {
         if (!x.det) return;
+        x.sub.textContent = [detalleDe(x.eq), x.eq.bodega, x.eq.estado === 'reparacion' ? 'En servicio técnico' : ''].filter(Boolean).join(' · ');
         var d = U.vaciar(x.det), q = x.cot, ref = costoRef(x), sug = sugerido(x), otros;
         function gris(t) { d.appendChild(h('span', { class: 'cs-gris' }, t)); }
         function enlace(t, fn) { d.appendChild(h('button', { type: 'button', class: 'btn-enlace', onClick: function () { fn(); cambio(x); } }, t)); }
@@ -765,7 +805,7 @@
     var zChips = h('div'), tabla = h('section', { class: 'card tabla cs-hist' });
     zona.appendChild(h('section', { class: 'card pila' }, per.nodo, h('div', { class: 'campos cs-filtros' }, cli.nodo, h('div', { class: 'cs-abajo' }, busca.nodo)), zChips));
     zona.appendChild(tabla);
-    cargar();
+    m.espera = cargar();
 
     /** enSitio: deja la lista a la vista mientras llegan los datos nuevos. */
     function cargar(enSitio) {
@@ -773,7 +813,7 @@
       if (enSitio) tabla.setAttribute('aria-busy', 'true'); else { datos = null; U.vaciar(zChips); U.vaciar(tabla).appendChild(h('div', { class: 'vacio' }, 'Cargando…')); } // lo de otras fechas no se queda a la vista
       // Si llegó un cliente en la dirección, su nombre se busca aparte: puede no tener nada en este periodo.
       var nombre = st.cliente && !st.nombre ? UI.terceros('cliente').then(function (l) { st.nombre = ((l || []).filter(function (t) { return t.id === st.cliente; })[0] || {}).nombre || ''; if (!st.nombre) st.cliente = ''; }, function () { /* queda sin nombre */ }) : null;
-      Promise.all([UI.leer('historialConsignaciones', { desde: r.desde, hasta: r.hasta }), nombre]).then(function (x) { if (mio !== turno) return; datos = x[0] || []; clientes(); pintar(); },
+      return Promise.all([UI.leer('historialConsignaciones', { desde: r.desde, hasta: r.hasta }), nombre]).then(function (x) { if (mio !== turno) return; datos = x[0] || []; clientes(); pintar(); },
         function (e) { if (mio === turno) fallo(tabla, e, function () { cargar(); }); }).then(function () { if (mio === turno) tabla.removeAttribute('aria-busy'); });
     }
     /** Los clientes que tienen algo en el periodo (y el elegido, aunque en este no tenga nada). */
@@ -783,7 +823,7 @@
       datos.forEach(function (x) { por[x.cliente_id] = x.cliente; });
       cli.opciones(Object.keys(por).map(function (k) { return { id: k, texto: por[k] }; }).sort(function (a, b) { return a.texto.localeCompare(b.texto); }), st.cliente);
     }
-    function reabrir() { m.olvidar(); cargar(true); }
+    function reabrir() { return cargar(true); }
     m.repintar = reabrir;
     function pintar() {
       if (!datos) return;

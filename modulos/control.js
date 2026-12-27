@@ -380,7 +380,8 @@
   S.usuarios = function (ctx) { return abrir(ctx, 'listarUsuarios', function (c, l) { pintarUsuarios(c, l); }); };
 
   function pintarUsuarios(ctx, lista, aviso) {
-    var zona = h('div', { class: 'mensajes' }), cont = h('div'), texto = '';
+    var zona = h('div', { class: 'mensajes' }), cont = h('div'), texto = '', cuantas = h('h2');
+    var buscar = h('div', { class: 'ctl-buscar' }, UI.buscador('Buscar por nombre o correo', function (t) { texto = t; pintarLista(); }).nodo);
     /** Pone en la lista a la persona como la devolvió el servidor, sin volver a pedirla, y deja arriba lo que se hizo. aviso(u) → {texto, pasos}. */
     function volver(u, aviso) {
       if (u) pintarUsuarios(ctx, lista.filter(function (x) { return x.email !== u.email; }).concat([u]).sort(ordenUsuarios), aviso(u));
@@ -388,7 +389,9 @@
     }
     function estado(u) { return !u.activo ? U.sem('gris', '● Sin acceso') : !u.rol ? U.sem('amarillo', '● No puede entrar: falta el rol') : U.sem('verde', '● Con acceso'); }
     function pintarLista() {
-      var partes = UI.norm(texto).split(' ').filter(Boolean);
+      var partes = UI.norm(texto).split(' ').filter(Boolean), entran = lista.filter(function (u) { return u.activo && u.rol; }).length;
+      cuantas.textContent = entran === 1 ? '1 persona con acceso' : entran + ' personas con acceso';
+      buscar.hidden = lista.length <= 6 && !texto;
       var hay = lista.filter(function (u) { var t = UI.norm(u.nombre + ' ' + u.email + ' ' + rolTxt(u.rol)); return partes.every(function (p) { return t.indexOf(p) >= 0; }); });
       U.vaciar(cont).appendChild(P.tabla([
         { t: 'Persona', prin: true, v: function (u) { return h('span', { class: 'ctl-persona' }, h('b', null, u.nombre), u.yo ? h('span', { class: 'ctl-usted' }, 'Usted') : null, h('small', null, u.email)); } },
@@ -404,14 +407,14 @@
         } }
       ], hay, { vacio: 'Nadie coincide con esa búsqueda.', claseFila: function (u) { return u.activo ? '' : 'ctl-inactivo'; } }));
     }
-    var entran = lista.filter(function (u) { return u.activo && u.rol; }).length;
     U.vaciar(ctx.root).appendChild(zona);
     ctx.root.appendChild(h('section', { class: 'card ctl-roles' }, ['admin', 'asistente'].map(function (r) { return h('p', { class: 'ctl-texto' }, h('b', null, ROLES[r].nombre + '. '), ROLES[r].texto); })));
     ctx.root.appendChild(h('section', { class: 'card tabla ctl-usuarios' },
-      h('div', { class: 'tit-exportar' }, h('h2', null, entran === 1 ? '1 persona con acceso' : entran + ' personas con acceso'),
+      h('div', { class: 'tit-exportar' }, cuantas,
         h('button', { type: 'button', class: 'btn btn-pri', onClick: function () { nuevoUsuario(volver); } }, '＋ Agregar usuario')),
-      lista.length > 6 ? h('div', { class: 'ctl-buscar' }, UI.buscador('Buscar por nombre o correo', function (t) { texto = t; pintarLista(); }).nodo) : null, cont));
+      buscar, cont));
     pintarLista();
+    ctx.releer = function () { return UI.leer('listarUsuarios').then(function (l) { lista = l; pintarLista(); }); }; // lo de arriba (a quién se le acaba de dar acceso) sigue ahí
     if (aviso) hecho(zona, aviso.texto, aviso.pasos);
   }
 

@@ -124,6 +124,7 @@ module.exports = async ({ abrir, assert, foto }) => {
     await t.dice(lista, 'CLIENTE GAMA', 'Wallet USDT', miles(usdt) + ' USDT a ' + plata(tasa), 'En lo recibido no está restada.');
     await t.cuantos(p.locator('[data-accion="devolver"]'), 0, 'sin nada a favor no hay botón');
     await foto(t, 'abonos-pc'); await t.sano('Abonos');
+    await p.waitForTimeout(650); // la tarjeta acaba de aparecer y corrió la lista: el toque que ya venía para lo que estaba ahí no cuenta
     await tarjeta.click(); await t.cuantos(p.locator('.cart-abonos:visible'), 0, 'la tarjeta deja solo las devoluciones');
     const [baja] = await Promise.all([p.waitForEvent('download'), lista.locator('[data-exportar]').click()]);
     assert.match(baja.suggestedFilename(), /^JOTA_devoluciones/);

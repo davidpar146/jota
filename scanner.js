@@ -109,6 +109,7 @@
     return new Promise(function (resolve) {
       var ctrl = null, resuelto = false;
       var m = U.modal(titulo || 'Escanear IMEI', {
+        propia: true,
         alCerrar: function () { if (ctrl) ctrl.detener(); if (!resuelto) { resuelto = true; resolve(null); } }
       });
       var caja = U.h('div', { class: 'camara', style: 'height:260px' }, U.h('span', { class: 'txt' }, 'Abriendo la cámara…'));

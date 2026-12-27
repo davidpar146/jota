@@ -105,7 +105,7 @@ async function adminCelular({ abrir, assert, foto }) {
   await p.locator('[data-tab="real"]').click();
   assert.match(await m.texto('[data-detalle] .aviso'), /^Va al día con el capital: ya se debe lo que el plan dice para el final de este mes\.$/);
   assert.match(await p.locator('.plan-par', { hasText: 'Cumplido' }).first().innerText(), /Cumplido/);
-  await p.locator('.plan-lienzo').focus();
+  await p.waitForSelector('.plan-lienzo text'); await p.locator('.plan-lienzo').focus();
   assert.match(await m.texto('.plan-tip'), new RegExp('Hoy, ' + mesTxt(mes) + ' \\$ 50\\.000\\.000 real \\$ 50\\.000\\.000 plan'));
   await p.keyboard.press('ArrowRight');
   assert.match(await m.texto('.plan-tip'), /\$ 40\.000\.000 plan/);

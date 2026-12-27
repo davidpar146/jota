@@ -27,16 +27,17 @@
     return s + (a >= 1000 ? Math.round(a / 1000) + ' mil' : Math.round(a));
   }
 
-  /** Lista de a pocos con "Ver más". fila(x, i) → nodo */
-  function tandas(lista, fila, primeros, despues) {
+  /** Lista de a pocos con "Ver más". fila(x, i) → nodo. est ({n}, opcional): recuerda cuántos se ven, para que al volver a pintarla no se encoja */
+  function tandas(lista, fila, primeros, est) {
     var caja = h('div', { class: 'rs-lista' }), n = 0;
     function mas(cuantas) {
       if (caja.lastChild && caja.lastChild.className === 'mas') caja.removeChild(caja.lastChild);
       lista.slice(n, n + cuantas).forEach(function (x, i) { caja.appendChild(fila(x, n + i)); });
       n += cuantas;
-      if (lista.length > n) caja.appendChild(h('div', { class: 'mas' }, h('button', { type: 'button', class: 'btn rs-mas', onClick: function () { mas(despues || TANDA); } }, 'Ver más (' + (lista.length - n) + ')')));
+      if (est) est.n = n;
+      if (lista.length > n) caja.appendChild(h('div', { class: 'mas' }, h('button', { type: 'button', class: 'btn rs-mas', onClick: function () { mas(TANDA); } }, 'Ver más (' + (lista.length - n) + ')')));
     }
-    mas(primeros || TANDA);
+    mas(Math.max(primeros || TANDA, est ? est.n : 0));
     return caja;
   }
 
@@ -267,7 +268,7 @@
     function cambiar(r) {
       rango = { tipo: r.tipo, desde: r.desde, hasta: r.hasta };
       // El periodo queda en la dirección: al volver de una factura o de un gasto se sigue viendo el mismo.
-      ctx.params = rango;
+      ctx.params = rango; aqui.mejores = null;
       ctx.ir(ctx.sec, ctx.op, rango, true);
       cuerpo.style.visibility = 'hidden'; // las cifras de otras fechas no se quedan a la vista bajo el título de estas
       return pedir();
@@ -278,11 +279,12 @@
       espera.textContent = 'Cargando…';
       return UI.leer('getResumen', rango).then(function (r) {
         if (n !== turno) return; // ya pidieron otro periodo
-        var abiertos = Array.prototype.map.call(cuerpo.querySelectorAll('details[open][data-id]'), function (d) { return d.getAttribute('data-id'); });
+        var abiertos = Array.prototype.map.call(cuerpo.querySelectorAll('details[open][data-id]'), function (d) { return d.getAttribute('data-id'); }), foco = document.activeElement;
         espera.textContent = cuerpo.style.visibility = '';
         cuerpo.classList.remove('rs-viejo');
         graficas = pintarResumen(aqui, U.vaciar(cuerpo), r, function (x) { rango = x; ponerFiltro(); cambiar(x); window.scrollTo(0, 0); });
         abiertos.forEach(function (id) { var d = cuerpo.querySelector('details[data-id="' + id + '"]'); if (d) d.open = true; });
+        if (foco !== document.activeElement && cuerpo.contains(foco)) foco.focus({ preventScroll: true }); // estaba buscando en una lista
         dibujar();
       }, function (e) {
         if (n !== turno) return;
@@ -463,12 +465,14 @@
     };
   }
 
+  /** ctx.mejores guarda el orden, lo que se busca y cuántos se ven: al ponerse al día la pantalla siguen igual. */
   function mejores(ctx, r) {
-    var por = 'total_cop', listas = [];
-    var seg = UI.segmento('Ordenar por', [{ id: 'total_cop', texto: 'Por ventas' }, { id: 'utilidad', texto: 'Por ganancia' }], { valor: por, alCambiar: function (v) { por = v; listas.forEach(function (pintar) { pintar(); }); } });
+    var todo = ctx.mejores = ctx.mejores || { por: 'total_cop', listas: {} };
+    var seg = UI.segmento('Ordenar por', [{ id: 'total_cop', texto: 'Por ventas' }, { id: 'utilidad', texto: 'Por ganancia' }], { valor: todo.por, alCambiar: function (v) { todo.por = v; Object.keys(todo.listas).forEach(function (id) { todo.listas[id].desdeCero(); }); } });
     function lista(id, titulo, datos, nombre, detalle, ir) {
-      var zona = h('div'), q = '';
-      function pintar() {
+      var zona = h('div'), est = todo.listas[id] = todo.listas[id] || { n: 0, desdeCero: function () { est.n = 0; est.pintar(); }, busca: UI.buscador('Buscar ' + (id === 'clientes' ? 'cliente' : 'equipo') + '…', function () { est.desdeCero(); }) };
+      est.pintar = function () {
+        var por = todo.por, q = est.busca.valor();
         // Lo que no tiene ganancia conocida va al final, no como si fuera cero.
         var orden = datos.slice().sort(function (a, b) { return (b[por] === null ? -Infinity : b[por]) - (a[por] === null ? -Infinity : a[por]) || b.total_cop - a.total_cop; });
         var mayor = orden.length ? orden[0][por] || 0 : 0, l = orden.filter(function (x) { return UI.norm(x[nombre]).indexOf(UI.norm(q)) >= 0; });
@@ -477,12 +481,10 @@
           return h(fn ? 'button' : 'div', { type: fn ? 'button' : null, class: 'rs-item rs-medio', 'data-nombre': x[nombre], onClick: fn },
             h('span', { class: 'rs-item-t' }, h('span', { class: 'rs-par' }, h('b', null, x[nombre]), h('b', { class: 'rs-num' + (v < 0 ? ' negativo' : '') }, v === null ? 'Sin costo' : U.cop(v))),
               h('small', null, detalle(x) + (por === 'utilidad' && v !== null && x.sin_costo ? ' · ' + x.sin_costo + ' sin costo' : '')), barra(v, mayor, por === 'utilidad' ? '--rs-ganancia' : '--rs-ventas')));
-        }, q ? TANDA : PRIMEROS) : h('p', { class: 'vacio' }, 'Nada coincide.'));
-      }
-      listas.push(pintar);
-      pintar();
-      return h('div', { class: 'pila', 'data-mejores': id }, h('h3', null, titulo),
-        datos.length > 10 ? UI.buscador('Buscar ' + (id === 'clientes' ? 'cliente' : 'equipo') + '…', function (t) { q = t; pintar(); }).nodo : null, zona);
+        }, q ? TANDA : PRIMEROS, est) : h('p', { class: 'vacio' }, 'Nada coincide.'));
+      };
+      est.pintar();
+      return h('div', { class: 'pila', 'data-mejores': id }, h('h3', null, titulo), datos.length > 10 || est.busca.valor() ? est.busca.nodo : null, zona);
     }
     return h('section', { class: 'card pila', 'data-seccion': 'mejores' }, h('div', { class: 'tit-exportar' }, h('h2', null, 'Quién le compra más y qué se vende más'), seg.nodo), h('div', { class: 'rs-dos' },
       lista('clientes', 'Clientes', r.mejores_clientes, 'cliente', function (x) { return cuantos(x.facturas, 'factura', 'facturas') + (x.equipos ? ' · ' + cuantos(x.equipos, 'equipo', 'equipos') : ''); }, function (x) { return irA(ctx, 'ventas', 'clientes', { t: x.cliente_id }); }),
@@ -610,13 +612,13 @@
   };
 
   function pintarInicio(ctx, cont, d, todas) {
-    var al = d.alertas || [], tasa = d.tasa ? P.tarjetaTasa(ctx, d.tasa) : null, puesta = null;
+    var al = d.alertas || [], tasa = d.tasa ? P.tarjetaTasa(ctx, d.tasa) : null, puesta = null, est = ctx.verAlertas = ctx.verAlertas || { n: 0, puesta: false }; // lo que pidió ver completo no se vuelve a encoger al ponerse al día
     if (Inicio.hayPuesta(d.puesta)) { // lo que falta por completar se dice una sola vez: en su tarjeta, o en las alertas si la escondió
       al = al.filter(function (a) { return !d.puesta.faltan.some(function (x) { return x.id === a.pendiente; }); });
-      puesta = Inicio.puesta(d.puesta, function (x) { return resolver(ctx, x, cont); }, function () { pintarInicio(ctx, U.vaciar(cont), d, todas); return cont; });
+      puesta = Inicio.puesta(d.puesta, function (x) { return resolver(ctx, x, cont); }, function () { pintarInicio(ctx, U.vaciar(cont), d, todas); return cont; }, est);
     }
     var alertas = h('section', { class: 'card', id: 'alertas', tabindex: '-1' }, h('h2', null, 'Alertas de hoy' + (al.length ? ' (' + al.length + ')' : '')),
-      al.length ? tandas(al, function (a) { return alerta(ctx, a, cont); }, todas ? TANDA : 6) : h('p', { class: 'nota' }, 'Sin alertas.' + (d.puesta && d.puesta.faltan.length ? '' : ' Todo al día.')));
+      al.length ? tandas(al, function (a) { return alerta(ctx, a, cont); }, todas ? TANDA : 6, est) : h('p', { class: 'nota' }, 'Sin alertas.' + (d.puesta && d.puesta.faltan.length ? '' : ' Todo al día.')));
     // Primero lo que hay que hacer hoy; después, cómo va el negocio.
     cont.appendChild(h('div', { class: 'fila' }, alertas, puesta, d.negocio ? negocio(ctx, d.negocio) : tasa));
     cont.appendChild(h('div', { class: 'kpis rs-kpis' }, (d.kpis || []).filter(function (k) { return !(d.tasa && /^Tasa USDT/.test(k.label)); }).map(function (k) { return indicador(ctx, k); })));

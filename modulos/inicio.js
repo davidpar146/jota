@@ -120,14 +120,14 @@
   function quieto(nodo) { nodo.style.pointerEvents = 'none'; setTimeout(function () { nodo.style.pointerEvents = ''; }, 500); }
   /** ¿Se muestra la tarjeta? Lo que dice no se repite en las alertas. */
   function hayPuesta(p) { return !!p && p.faltan.length > 0 && !oculta(); }
-  /** p = getInicio.puesta. alTocar(x) → lo que hace cada renglón. repintar() → lo que se pintó otra vez, ya sin ella. */
-  function puesta(p, alTocar, repintar) {
-    var n = p.faltan.length, lista = h('div', { class: 'rs-lista' + (n > PRIMERAS + 1 ? ' ini-corta' : '') }, p.faltan.map(function (x, i) {
+  /** p = getInicio.puesta. alTocar(x) → lo que hace cada renglón. repintar() → lo que se pintó otra vez, ya sin ella. est.puesta: ya pidió verlas todas. */
+  function puesta(p, alTocar, repintar, est) {
+    var n = p.faltan.length, corta = n > PRIMERAS + 1 && !est.puesta, lista = h('div', { class: 'rs-lista' + (corta ? ' ini-corta' : '') }, p.faltan.map(function (x, i) {
       var fn = alTocar(x);
       return h(fn ? 'button' : 'div', { type: fn ? 'button' : null, class: 'rs-item' + (i < PRIMERAS ? '' : ' ini-otra'), 'data-falta': x.id, onClick: fn },
         h('span', { class: 'rs-item-t' }, h('b', null, x.texto), h('small', null, x.nota)), fn ? h('span', { class: 'rs-flecha', 'aria-hidden': 'true' }, '›') : null);
     }));
-    if (n > PRIMERAS + 1) lista.appendChild(h('div', { class: 'mas' }, h('button', { type: 'button', class: 'btn rs-mas', onClick: function () { lista.classList.remove('ini-corta'); lista.querySelector('.ini-otra').focus(); quieto(lista); } }, 'Ver las otras ' + (n - PRIMERAS)))); // solo en el celular: en el computador caben todas
+    if (corta) lista.appendChild(h('div', { class: 'mas' }, h('button', { type: 'button', class: 'btn rs-mas', onClick: function () { est.puesta = true; lista.classList.remove('ini-corta'); lista.querySelector('.ini-otra').focus(); quieto(lista); } }, 'Ver las otras ' + (n - PRIMERAS)))); // solo en el celular: en el computador caben todas
     return h('section', { class: 'card pila ini-puesta', 'data-seccion': 'puesta' },
       h('div', { class: 'tit-exportar' }, h('h2', null, 'Puesta al día'), h('button', { type: 'button', class: 'btn btn-peq', 'data-accion': 'ocultar', onClick: function () {
         ocultaHoy = U.hoyISO();

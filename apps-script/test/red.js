@@ -4,7 +4,7 @@
  * En la demostración no hay red de por medio; aquí la app corre con API_URL puesta y el servidor (los .gs) vive en este proceso.
  *   const { red } = require('./red');
  *   const r = await red();                                    // datos de la demostración, corridos para que hoy sea hoy
- *   const a = await r.persona({ rol: 'admin', movil: true }); // cada persona es un navegador aparte, contra el mismo servidor
+ *   const a = await r.persona({ rol: 'admin', movil: true }); // cada persona es un navegador aparte, contra el mismo servidor (adelantar: true deja que la app traiga listas por adelantado)
  *   r.falla('crearVenta', 'sinRespuesta', 2);                 // las próximas 2 veces guarda, pero la respuesta se pierde
  *   await r.cerrar();
  * Fallas: 'noSale' (se corta antes de llegar) · 'sinRespuesta' (guarda y se pierde la respuesta) · 'html' (página de error de Google, sin guardar) ·
@@ -95,6 +95,8 @@ async function red(o) {
       const cx = await nav.newContext(Object.assign({ locale: 'es-CO', timezoneId: 'America/Bogota', acceptDownloads: true, serviceWorkers: o.sw ? 'allow' : 'block' },
         p.movil ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 } : { viewport: { width: 1280, height: 900 } }));
       await cx.route(/fonts\.(googleapis|gstatic)\.com/, (x) => x.abort());
+      // Lo que la app trae por adelantado gastaría las fallas y las cuentas de cada prueba: solo con adelantar: true
+      if (!p.adelantar) await cx.addInitScript(() => { let api; Object.defineProperty(window, 'API', { get: () => api, set: (x) => { x.adelantar = () => {}; api = x; } }); });
       await cx.route(/accounts\.google\.com/, (x) => x.fulfill({ contentType: 'text/javascript', body: GSI }));
       const page = await cx.newPage(), errores = [];
       page.on('pageerror', (e) => errores.push('página: ' + e.message));
@@ -109,7 +111,8 @@ async function red(o) {
           await t.quieto();
         },
         async ir(ruta) { await page.evaluate((x) => { location.hash = '#' + x; }, ruta); await t.quieto(); },
-        async quieto() { await page.waitForTimeout(120); await page.waitForFunction(() => !/Cargando…/.test(document.querySelector('#app').innerText), null, { timeout: 15000 }); await page.waitForTimeout(80); },
+        /** Terminó de cargar y de ponerse al día. Para mirar justo lo de antes, no lo use. Con una ventana abierta, la pantalla espera a que la cierren: ahí no se espera. Recién puesta al día, un toque en algo que se corrió no cuenta (ver `cambio` en app.js). */
+        async quieto() { await page.waitForTimeout(120); await page.waitForFunction(() => !/Cargando…/.test(document.querySelector('#app').innerText) && (!document.querySelector('.actualizando') || document.querySelector('dialog[open]:not(.tapada)')), null, { timeout: 15000 }); await page.waitForTimeout(await page.evaluate(() => (/con lo último/.test((document.querySelector('.al-dia') || {}).textContent) ? 650 : 80))); },
         api: (accion, data) => page.evaluate(([a, d]) => API.llamar(a, d), [accion, data || {}]),
         /** Lo mismo desde otro aparato de esa persona: la pantalla que tiene abierta no se entera. */
         async aparte(accion, data) {

@@ -437,13 +437,13 @@ module.exports = async ({ assert, foto }) => {
     for (const [ruta, boton, hoja, espere] of [['cartera/consignacion?tab=entregar', 'Entregar', 'consignaciones', 'Un momento: se está calculando el precio'], ['ventas/nueva', 'Guardar venta', 'ventas', 'Espere un segundo: se están calculando los precios']]) {
       await a.ir('inicio/resumen'); await a.ir(ruta); await elegir('gama'); await main.locator('.selec-eq').nth(2).click();
       await p.waitForFunction(() => { const i = document.querySelector('.vta-linea .num-caja input, .cs-elegido .num-caja input'); return i && i.value; }); await a.quieto(); const suyo = await precio(), n = r.env.filas(hoja).length;
-      // no ha llegado: no deja guardar con el precio del otro
-      r.falla('cotizar', 'retenida', 1); await elegir('beta'); await p.waitForTimeout(400); await main.getByRole('button', { name: boton, exact: true }).last().click();
+      // no ha llegado: no deja guardar con el precio del otro. (Todas las consultas, no una: si la máquina está lenta, entre escribir el nombre y escogerlo sale otra sin cliente)
+      r.falla('cotizar', 'retenida', 9); await elegir('beta'); await p.waitForTimeout(400); await main.getByRole('button', { name: boton, exact: true }).last().click();
       await main.getByText(espere).waitFor(); assert.equal(r.env.filas(hoja).length, n, ruta + ': no se guarda con el precio del cliente anterior');
       r.soltar(); r.sinFallas(); await p.waitForFunction((s) => { const v = document.querySelector('.vta-linea .num-caja input, .cs-elegido .num-caja input').value; return v && v !== s; }, suyo); const bueno = await precio(); await main.getByText('Ya llegaron los precios.').waitFor();
       // no llega: la casilla queda vacía y se puede volver a pedir
       await elegir('gama'); await p.waitForFunction((s) => document.querySelector('.vta-linea .num-caja input, .cs-elegido .num-caja input').value === s, suyo); await a.quieto();
-      r.falla('cotizar', 'noSale', 2); await elegir('beta'); await main.getByText(/No se pudo (traer|calcular) el precio sugerido/).waitFor(); assert.equal(await precio(), '', ruta + ': no queda el precio del cliente anterior');
+      r.falla('cotizar', 'noSale', 9); await elegir('beta'); await main.getByText(/No se pudo (traer|calcular) el precio sugerido/).waitFor(); assert.equal(await precio(), '', ruta + ': no queda el precio del cliente anterior');
       const otra = main.getByRole('button', { name: 'inténtelo otra vez.' }); assert.ok((await otra.boundingBox()).height >= 40, ruta + ': se puede tocar con el dedo');
       r.sinFallas(); await otra.click(); await p.waitForFunction((s) => document.querySelector('.vta-linea .num-caja input, .cs-elegido .num-caja input').value === s, bueno);
       // el que se escribió a mano sí se queda
@@ -522,9 +522,9 @@ module.exports = async ({ assert, foto }) => {
     assert.doesNotMatch(await main.innerText(), /Aborted|wasm/); assert.equal(await tomar.isEnabled(), true);
     await p.evaluate(() => UI.olvidar());
 
-    // al abrir la app con internet lento, lo dice; y apenas contestan abre sola
-    r.demora = null; r.falla('ping', 'retenida', 1); await p.reload(); await p.getByText('Verificando la sesión…').waitFor(); await p.clock.fastForward(12000);
-    await p.getByText('Apenas conteste, la app abre sola').waitFor(); await p.waitForTimeout(100); assert.equal(r.soltar(), 1); await p.locator('.btn-jota').waitFor(); await a.quieto();
+    // al abrir la app con internet lento, lo dice; y apenas contestan sale sola. No espera a que Google confirme la sesión para mostrar la pantalla
+    r.demora = null; r.falla(/^(ping|listarBodegas)$/, 'retenida', 2); await p.reload(); await p.locator('.btn-jota').waitFor(); await main.getByText('Cargando…').first().waitFor(); await p.clock.fastForward(12000);
+    const lenta = main.getByText('El internet está lento o Google se está demorando. Apenas conteste'); await lenta.waitFor(); await p.waitForTimeout(100); assert.equal(r.soltar(), 2); await a.quieto(); assert.equal(await lenta.count(), 0);
     // venció la sesión con algo a medio escribir y el botón de Google no baja: se vuelve a pedir ahí mismo, porque recargar la página lo borraría
     let google = 'corta'; const pegadas = [], v = p.locator('dialog[open]').last(), otraVez = p.getByRole('button', { name: 'Intentar de nuevo' }), entrar = p.locator('[data-google]');
     await a.cx.route(/accounts\.google\.com/, async (x) => { if (google === 'corta') return x.abort(); if (google === 'pegado') await new Promise((ok) => pegadas.push(ok)); return x.fallback(); });

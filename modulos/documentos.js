@@ -794,7 +794,7 @@
     abierto = llave;
     var d = null, m = null, op = { cantidades: !!U.store.get('doc_cantidades') }, listos = {}, haciendo = {}, vuelta = 0, espera = null, cerrado = false, marco = null, soporte = null, pausa = null, descanso = null, aviso = o.aviso || null, abriendo = false;
     var enImagen = T.formato === 'imagen'; // en qué se le manda al cliente; el PDF se puede bajar siempre
-    var v = U.modal(T.nombre, { alCerrar: function () { cerrado = true; abierto = ''; clearTimeout(espera); soltar(); quitarImpresion(); } });
+    var v = U.modal(T.nombre, { propia: true, alCerrar: function () { cerrado = true; abierto = ''; clearTimeout(espera); soltar(); quitarImpresion(); } });
     v.dlg.classList.add('doc-dlg');
     var mesa = h('div', { class: 'doc-mesa', tabindex: '0', role: 'region', 'aria-label': 'Vista previa' }), opciones = h('div', { class: 'doc-opciones' }), papel = h('div', { class: 'doc-papel' });
     var msg = h('div', { class: 'mensajes doc-msg', 'aria-live': 'polite' }), contacto = h('div', { class: 'doc-contacto' }), casilla = h('div'), detalle = h('p', { class: 'nota doc-detalle' });

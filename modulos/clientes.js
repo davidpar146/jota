@@ -195,6 +195,7 @@
       var m = UI.formulario({
         titulo: nuevo ? { cliente: 'Nuevo cliente', proveedor: 'Nuevo proveedor', socio: 'Nuevo socio', prestamista: 'Nuevo prestamista' }[tipo] : 'Editar ' + t.nombre,
         accion: 'guardarTercero',
+        propia: nuevo, // el que se crea no usa nada de la pantalla: se puede ir escribiendo
         cuerpo: [
           nombre, yaHay, h('div', { class: 'campos' }, tel, ciudad, documento), credito,
           h('details', { class: 'cli-mas', open: !nuevo }, h('summary', null, 'Más datos'), h('div', { class: 'pila' },
@@ -267,6 +268,7 @@
 
   function pantalla(ctx, modo) {
     P.cargando(ctx.root);
+    if (ctx.params.t) ctx.releer = function () { return ficha(ctx, modo, ctx.params.t); }; // sigue en la pestaña que tenga abierta
     var p = ctx.params.t ? ficha(ctx, modo, ctx.params.t) : gente(ctx, modo).then(function (l) { (ctx.params.completar ? completar : lista)(ctx, modo, l); });
     return p.then(function () { if (porAvisar) ctx.avisar(porAvisar[0], porAvisar[1]); porAvisar = null; }, function (e) {
       P.fallo(ctx, e);
@@ -319,37 +321,39 @@
 
   // ---------- lista ----------
   function lista(ctx, modo, todos) {
-    var M = MODOS[modo], esCli = modo === 'cliente', mem = recuerdo[modo];
+    var M = MODOS[modo], esCli = modo === 'cliente', mem = recuerdo[modo], vigentes, pares, filtros;
     if (!mem || !mem.volver) mem = recuerdo[modo] = { filtro: '', texto: '', ver: POR_TANDA, y: 0 };
     var y = mem.y; mem.volver = false;
-    var activos = todos.filter(function (x) { return x.activo !== false; }), vigentes = todos.filter(function (x) { return x.activo !== false || viva(x); }), pares = ctx.admin ? repetidos(activos) : {};
-    var sinWa = activos.filter(function (x) { return !x.telefono_whatsapp; });
-    var filtros = [
-      { id: '', texto: 'Todos', l: vigentes },
-      { id: 'debe', texto: esCli ? 'Con saldo' : 'Se les debe', l: vigentes.filter(function (x) { return x.debe > 0; }).sort(function (a, b) { return a.orden - b.orden || b.debe - a.debe; }) },
-      { id: 'favor', texto: 'Con saldo a favor', l: vigentes.filter(function (x) { return x.a_favor > 0; }), opcional: true },
-      { id: 'sinwa', texto: 'Sin WhatsApp', l: sinWa },
-      { id: 'repetidos', texto: 'Posibles repetidos', opcional: true, l: activos.filter(function (x) { return pares[x.id]; }).sort(function (a, b) { return grupo(a).localeCompare(grupo(b)); }) },
-      { id: 'inactivos', texto: 'Inactivos', l: ctx.admin ? todos.filter(function (x) { return x.activo === false; }) : [], opcional: true }
-    ].filter(function (f) { return !f.opcional || f.l.length; }); // los que no siempre hacen falta salen solo cuando tienen a alguien
-    /** Los dos de una pareja quedan juntos en la lista. */
-    function grupo(x) { return [x.nombre, pares[x.id].t.nombre].sort(function (a, b) { return a.localeCompare(b); }).join('|'); }
-
-    var root = U.vaciar(ctx.root), chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filtrar ' + M.varios }), zona = h('section', { class: 'card tabla cli-lista' });
+    var chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filtrar ' + M.varios }), zona = h('section', { class: 'card tabla cli-lista' });
     var buscar = UI.buscador('Buscar por nombre, ciudad, teléfono o documento', function (t) { mem.texto = t; mem.ver = POR_TANDA; pintar(); });
     buscar.input.value = mem.texto;
-    var pendientes = Object.keys(borrador(ctx, modo, activos)).length, completarBtn = function (texto, clase) {
-      return h('button', { type: 'button', class: 'btn ' + (clase || ''), 'data-accion': 'completar', onClick: function () { ctx.ir(M.sec, M.op, { completar: '1' }); } }, texto);
-    };
-    root.appendChild(h('div', { class: 'cli' },
-      pendientes || sinWa.length ? h('div', { class: 'aviso ' + (pendientes ? 'adv' : 'info') + ' cli-llamado' },
+    var cab = h('div', { class: 'cli-cab' }, buscar.nodo,
+      h('button', { type: 'button', class: 'btn btn-pri', 'data-accion': 'nuevo', 'aria-label': 'Nuevo ' + M.uno, onClick: function () { crearDesde(ctx, modo, ''); } }, h('span', null, '＋ Nuevo', h('span', { class: 'cli-ancho' }, ' ' + M.uno))));
+    var todo = U.vaciar(ctx.root).appendChild(h('div', { class: 'cli' }, cab, chips, zona));
+    function completarBtn(texto) { return h('button', { type: 'button', class: 'btn', 'data-accion': 'completar', onClick: function () { ctx.ir(M.sec, M.op, { completar: '1' }); } }, texto); }
+
+    /** Pone lo que llegó: el aviso, los filtros y la tabla. El buscador no se rehace: ahí puede estar escribiendo. */
+    function poner(todos) {
+      var activos = todos.filter(function (x) { return x.activo !== false; }), sinWa = activos.filter(function (x) { return !x.telefono_whatsapp; }), pendientes = Object.keys(borrador(ctx, modo, activos)).length;
+      vigentes = todos.filter(function (x) { return x.activo !== false || viva(x); }); pares = ctx.admin ? repetidos(activos) : {};
+      filtros = [
+        { id: '', texto: 'Todos', l: vigentes },
+        { id: 'debe', texto: esCli ? 'Con saldo' : 'Se les debe', l: vigentes.filter(function (x) { return x.debe > 0; }).sort(function (a, b) { return a.orden - b.orden || b.debe - a.debe; }) },
+        { id: 'favor', texto: 'Con saldo a favor', l: vigentes.filter(function (x) { return x.a_favor > 0; }), opcional: true },
+        { id: 'sinwa', texto: 'Sin WhatsApp', l: sinWa },
+        { id: 'repetidos', texto: 'Posibles repetidos', opcional: true, l: activos.filter(function (x) { return pares[x.id]; }).sort(function (a, b) { return grupo(a).localeCompare(grupo(b)); }) },
+        { id: 'inactivos', texto: 'Inactivos', l: ctx.admin ? todos.filter(function (x) { return x.activo === false; }) : [], opcional: true }
+      ].filter(function (f) { return !f.opcional || f.l.length; }); // los que no siempre hacen falta salen solo cuando tienen a alguien
+      Array.prototype.forEach.call(todo.querySelectorAll('.cli-llamado, .cli-cab [data-accion="completar"]'), function (n) { n.remove(); });
+      if (pendientes || sinWa.length) todo.insertBefore(h('div', { class: 'aviso ' + (pendientes ? 'adv' : 'info') + ' cli-llamado' },
         h('span', null, pendientes ? 'Tiene datos de ' + cuantos(pendientes, M.uno, M.varios) + ' escritos y sin guardar.' :
           (sinWa.length === activos.length && activos.length > 1 ? 'Ningún ' + M.uno + ' tiene WhatsApp. ' : cuantos(sinWa.length, M.uno + ' no tiene', M.varios + ' no tienen') + ' WhatsApp. ') + (esCli ? 'Con el número, la remisión y el estado de cuenta se envían en un toque.' : 'Escríbalos todos en una sola pantalla.')),
-        completarBtn(pendientes ? 'Continuar' : 'Completar datos')) : null,
-      h('div', { class: 'cli-cab' }, buscar.nodo,
-        h('button', { type: 'button', class: 'btn btn-pri', 'data-accion': 'nuevo', 'aria-label': 'Nuevo ' + M.uno, onClick: function () { crearDesde(ctx, modo, ''); } }, h('span', null, '＋ Nuevo', h('span', { class: 'cli-ancho' }, ' ' + M.uno))),
-        pendientes || sinWa.length || !activos.length ? null : completarBtn('Completar datos')),
-      chips, zona));
+        completarBtn(pendientes ? 'Continuar' : 'Completar datos')), cab);
+      else if (activos.length) cab.appendChild(completarBtn('Completar datos'));
+      pintar();
+    }
+    /** Los dos de una pareja quedan juntos en la lista. */
+    function grupo(x) { return [x.nombre, pares[x.id].t.nombre].sort(function (a, b) { return a.localeCompare(b); }).join('|'); }
 
     function buscados(l) {
       var partes = UI.norm(mem.texto).split(' ').filter(Boolean);
@@ -410,8 +414,9 @@
         return f;
       }) };
     }
-    pintar();
-    if (y) window.scrollTo(0, y);
+    ctx.releer = function () { return gente(ctx, modo).then(poner); };
+    poner(todos);
+    if (y && ctx.root.isConnected) window.scrollTo(0, y); // si llegó tarde y ya está en otra pantalla, no se la mueve
     mem.y = 0;
   }
 

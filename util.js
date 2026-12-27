@@ -109,7 +109,9 @@
   }, true);
 
   /**
-   * Diálogo modal. Devuelve {dlg, cuerpo, pie, cerrar}.
+   * Diálogo modal. Devuelve {dlg, cuerpo, pie, cerrar}. opciones: {alCerrar(valor), propia: true si trae lo suyo del servidor o no usa nada de la pantalla; las demás se
+   * tapan mientras la pantalla de atrás muestre lo de antes (ver tapar en app.js): con datos viejos no se puede guardar. aMano: true si, cuando llega algo distinto, no se vuelve a
+   * abrir sola: con lo de ahora ese botón ya no abre una ventana, sino que le manda algo a un cliente}.
    * dlg.volverAAbrir(): lo muestra otra vez con todo lo que tenía escrito (se cerró mientras guardaba y no quedó, o venció la sesión).
    */
   function modal(titulo, opciones) {
@@ -132,12 +134,14 @@
     dlg.addEventListener('cancel', function (e) { e.preventDefault(); cerrar(); });
     dlg.volverAAbrir = function () { cerrado = false; document.body.appendChild(dlg); if (!dlg.open) dlg.showModal(); };
     dlg.volverAAbrir();
-    return { dlg: dlg, cuerpo: cuerpo, pie: pie, cerrar: cerrar };
+    var m = { dlg: dlg, cuerpo: cuerpo, pie: pie, cerrar: cerrar };
+    if (U.alAbrir) U.alAbrir(m, opciones);
+    return m;
   }
-  /** Confirmación propia (no usa confirm() del navegador). */
-  function confirmar(titulo, texto, textoSi, peligro) {
+  /** Confirmación propia (no usa confirm() del navegador). sinTapar: ver `propia` en modal. */
+  function confirmar(titulo, texto, textoSi, peligro, sinTapar) {
     return new Promise(function (resolve) {
-      var m = modal(titulo, { alCerrar: function (v) { resolve(v === true); } });
+      var m = modal(titulo, { alCerrar: function (v) { resolve(v === true); }, propia: sinTapar });
       m.cuerpo.appendChild(h('p', { style: 'margin:0;font-size:14px;line-height:1.5;white-space:pre-line' }, texto));
       m.pie.appendChild(h('button', { type: 'button', class: 'btn', onClick: function () { m.cerrar(false); } }, 'Cancelar'));
       m.pie.appendChild(h('button', { type: 'button', class: 'btn ' + (peligro ? 'btn-peligro' : 'btn-pri'), 'data-si': '1', onClick: function () { m.cerrar(true); } }, textoSi || 'Aceptar'));
@@ -174,6 +178,11 @@
     h: h, vaciar: vaciar, num: num, cop: cop, millones: millones, entero: entero, fecha: fecha, hoyISO: hoyISO, ahoraISO: ahoraISO,
     sem: sem, estadoTxt: estadoTxt, procTxt: procTxt, movTxt: movTxt, ESTADOS: ESTADOS, PROC: PROC,
     validarCodigo: validarCodigo, limpiarCodigo: limpiarCodigo, luhnOk: luhnOk,
-    modal: modal, confirmar: confirmar, pitido: pitido, aviso: aviso, store: store
+    modal: modal, confirmar: confirmar, pitido: pitido, aviso: aviso, store: store,
+    // Los pone app.js:
+    abrio: 0, // cuándo empezó a abrir la pantalla que se ve (ver leer en modulos/ui.js)
+    alAbrir: null, // se llama con cada ventana que se abre (ventana, opciones)
+    sinTocar: false, // true si lo último lo tocó la app, al volver a abrir una ventana: hasta que la persona toque algo no se guarda ni se manda nada
+    deAntes: function () { return ''; } // '_de_las_10_32' si la pantalla todavía muestra lo de antes: va en el nombre del Excel, para que nadie lo tome por lo de ahora
   };
 })();

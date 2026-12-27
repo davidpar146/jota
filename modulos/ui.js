@@ -4,22 +4,16 @@
   'use strict';
   var h = U.h, P = Pantallas.ui;
 
-  // ---------- listas en memoria (se olvidan solas después de cualquier guardado o a los 2 minutos) ----------
-  var memo = {}, DURA_MS = 120000;
-  function leer(accion, data) {
-    // La sesión va en la clave: si el administrador sale y entra el asistente en la misma pestaña, no recibe lo que leyó el otro (trae costos).
-    var s = API.sesion(), k = (s ? s.session : '') + ' ' + accion + JSON.stringify(data || {}), m = memo[k];
-    if (m && Date.now() - m.t < DURA_MS) return m.p;
-    var p = API.llamar(accion, data || {});
-    memo[k] = { t: Date.now(), p: p };
-    p.then(null, function () { delete memo[k]; });
-    return p;
-  }
-  function olvidar() { memo = {}; Pantallas.invalidar(); }
-  API.alEscribir(function (accion) { if (accion !== 'marcarLeidas') olvidar(); });
-  // Al entrar o salir también se olvida: lo que cargó el administrador (costos, márgenes) no puede quedarle al asistente en la misma pestaña.
-  var limpiarSesion = Pantallas.limpiarSesion;
-  Pantallas.limpiarSesion = function () { limpiarSesion(); memo = {}; };
+  // ---------- listas que se leyeron hace poco (2 minutos): no se vuelven a pedir. Con cualquier guardado se olvidan (ver `memoria` en api.js) ----------
+  var SIRVE_MS = 120000;
+  /**
+   * Tienen que ser de esta visita a la pantalla (10 s antes también, como en api.js): si no, otra pestaña u otras fechas saldrían con lo de la vez pasada cuando arriba ya dice que está al día.
+   * En una ventana sirve lo de los 2 minutos, para que abra de una.
+   */
+  function leer(accion, data) { return API.llamar(accion, data || {}, { sirve: document.querySelector('dialog[open]') ? SIRVE_MS : Math.min(SIRVE_MS, deLaVisita()) }); }
+  /** Hace cuánto (ms) abrió la pantalla: para API.llamar(…, {sirve}) con lo que se sigue viendo igual aunque lleve un buen rato en ella. */
+  function deLaVisita() { return Date.now() - U.abrio + 10000; }
+  function olvidar() { API.olvidar(); }
 
   /** tipo: 'cliente' | 'proveedor' | 'socio' | 'prestamista' | '' (todos) → [{id, nombre, telefono_whatsapp, …}] */
   function terceros(tipo) { return leer('listarTerceros', tipo ? { tipo: tipo } : {}); }
@@ -62,6 +56,7 @@
   }
   /** Abre WhatsApp con un texto escrito. Sin teléfono, WhatsApp pide elegir el contacto. → false si el navegador no dejó abrirlo (con 'noopener' contestaría null siempre, y no se sabría). */
   function whatsapp(telefono, texto) {
+    if (U.sinTocar) return false;
     var w = window.open('https://wa.me/' + telefonoWa(telefono) + '?text=' + encodeURIComponent(texto || ''), '_blank');
     if (w) w.opener = null;
     return !!w;
@@ -236,7 +231,7 @@
   /**
    * Buscador con lista (clientes, proveedores, productos…): escribir filtra; tocar elige.
    * o: {items (null mientras llega la lista), texto(item), detalle(item), buscar(item) (lo que también se busca pero no se muestra), valor (id), vacio, alElegir(item|null), crear(texto) → Promise<item|null>, crearTexto(texto), max}
-   * → {nodo, input, valor() id, item(), poner(id), items(lista | null, reintentar), enfocar()}
+   * → {nodo, input, valor() id, item(), poner(id), items(lista | null, reintentar, faltan), enfocar()}
    */
   var nCombo = 0;
   function combo(etiqueta, o) {
@@ -306,8 +301,15 @@
     return {
       nodo: nodo, input: inp, valor: function () { return elegido ? elegido.id : ''; }, item: function () { return elegido; },
       poner: function (idNuevo) { elegir(items.filter(function (x) { return x.id === idNuevo; })[0] || null, true); },
-      /** La lista. null: todavía no llega; con reintentar(), no llegó y se ofrece pedirla otra vez. */
-      items: function (l, reintentar) { items = l || []; falta = !l; otraVez = reintentar || null; if (abierta) pintar(); }, enfocar: function () { inp.focus(); }
+      /** La lista. null: todavía no llega; con reintentar(), no llegó y se ofrece pedirla otra vez. faltan: solo trae el que ya se sabe, y los demás vienen en camino. */
+      items: function (l, reintentar, faltan) {
+        var en = visibles[foco];
+        items = l || []; falta = !l || !!faltan; otraVez = reintentar || null;
+        if (!abierta) return;
+        pintar();
+        if (en) { foco = visibles.map(function (x) { return x.id; }).indexOf(en.id); pintar(); } // el que tenía señalado con las flechas, aunque ahora vaya en otro puesto
+      },
+      enfocar: function () { inp.focus(); }
     };
   }
 
@@ -319,7 +321,7 @@
    */
   function campoTercero(ctx, o) {
     o = o || {};
-    var tipo = o.tipo || 'cliente', nom = tipo === 'proveedor' ? 'proveedor' : tipo === 'cliente' ? 'cliente' : 'tercero', buscar = 'Buscar ' + nom + '…', tocado = false;
+    var tipo = o.tipo || 'cliente', nom = tipo === 'proveedor' ? 'proveedor' : tipo === 'cliente' ? 'cliente' : 'tercero', buscar = 'Buscar ' + nom + '…', tocado = false, ya = false; // ya: la lista llegó. Al ponerse al día sigue la que había hasta que llegue la otra
     var crear = o.crear === false || !window.Clientes ? null : function (texto) { return Clientes.editar(ctx, null, { tipo: tipo, nombre: texto }); };
     var c = combo(o.etiqueta || (tipo === 'proveedor' ? 'Proveedor' : 'Cliente'), {
       items: null, vacio: o.valor ? o.nombre || 'Cargando…' : buscar, alElegir: function (t) { tocado = true; c.input.placeholder = buscar; if (o.alElegir) o.alElegir(t); },
@@ -334,9 +336,9 @@
     };
     c.poner = function (id) { tocado = true; poner(id); };
     function traer() {
-      c.items(null);
+      if (!ya) c.items(null);
       return terceros(tipo).then(function (l) {
-        c.items(l);
+        ya = true; c.items(l);
         if (o.valor && !tocado && !c.input.value) { // si mientras llegaba la lista ya se escribió otro nombre, se respeta
           poner(o.valor);
           if (!c.item() && !o.nombre) c.input.placeholder = buscar;
@@ -344,7 +346,7 @@
         }
         return l;
       }, function (e) {
-        c.items(null, function () { traer().then(null, function () { /* se vuelve a ofrecer */ }); });
+        if (!ya) c.items(null, function () { traer().then(null, function () { /* se vuelve a ofrecer */ }); });
         if (o.valor && !o.nombre && !tocado) c.input.placeholder = 'No llegó la lista: toque aquí';
         throw e;
       });
@@ -561,7 +563,7 @@
    */
   function escanear(o) {
     var ctrl = null, cerrada = false, vistos = {}, caja = { t: 0, e: {} }, SIGUE = 4000;
-    var m = U.modal(o.titulo || 'Escanear equipos', { alCerrar: function () { cerrada = true; if (ctrl) ctrl.detener(); } });
+    var m = U.modal(o.titulo || 'Escanear equipos', { propia: true, alCerrar: function () { cerrada = true; if (ctrl) ctrl.detener(); } });
     var video = h('div', { class: 'camara', style: 'height:260px' }, h('span', { class: 'txt' }, 'Abriendo la cámara…')), dice = h('div', { class: 'mensajes' });
     var nota = h('p', { class: 'nota' }, 'Apunte al código de barras del IMEI en la caja o en la etiqueta. Puede escanear varios, uno tras otro.');
     var listo = h('button', { type: 'button', class: 'btn btn-pri', onClick: function () { m.cerrar(); } }, 'Listo');
@@ -587,12 +589,15 @@
 
   /**
    * Buscador de equipos con el inventario a la vista: escanear, escribir IMEI o filtrar por modelo/color/bodega y tocar para agregar.
-   * o: {equipos:[…] (inventario ya cargado), elegido(eq) → bool, alAgregar(eq), alQuitar(eq), detalle(eq) texto extra, filtro(eq) → bool, porTanda:12}
+   * o: {equipos:[…] (inventario ya cargado), elegido(eq) → bool, alAgregar(eq), alQuitar(eq), detalle(eq) texto extra, filtro(eq) → bool, porTanda:12,
+   *     alDia() → promesa: trae la lista de ahora. Se llama al abrir la cámara sobre la de antes, porque con una ventana encima la pantalla no se pone al día sola}
    * → {nodo, refrescar(), enfocar(), equipos(lista)}
    */
   function selectorEquipos(o) {
-    var lista = o.equipos || [], ver = o.porTanda || 12;
+    var lista = o.equipos || [], ver = o.porTanda || 12, deAhora = false;
     var msg = h('div', { class: 'mensajes', 'aria-live': 'polite' }), res = h('div', { class: 'selec-lista' });
+    /** Con la lista de antes no se puede asegurar que no esté. */
+    function noEsta(t) { return t + (U.deAntes() && !deAhora ? P.DE_ANTES : ''); }
     var inp = h('input', { type: 'text', class: 'imei-input', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: matchMedia('(max-width: 640px)').matches ? 'IMEI, modelo o color' : 'Escanee, escriba o pegue IMEI, modelo, color o bodega', 'aria-label': 'Buscar equipo' });
     function vivos() { return o.filtro ? lista.filter(o.filtro) : lista; }
     function exacto(c, donde) { return (donde || vivos()).filter(function (e) { return esSuyo(e, c); })[0]; }
@@ -602,7 +607,7 @@
       var e = exacto(c);
       if (!e) {
         var fuera = exacto(c, lista);
-        if (/^\d{12,}$/.test(c) || fuera) { U.pitido(true); U.vaciar(msg).appendChild(U.aviso('error', fuera ? 'El equipo ' + c + ' (' + fuera.producto + ') está ' + U.estadoTxt(fuera.estado).toLowerCase() + ' en ' + (fuera.bodega || 'sin bodega') + '.' : 'El IMEI ' + c + ' no está en el inventario.')); }
+        if (/^\d{12,}$/.test(c) || fuera) { U.pitido(true); U.vaciar(msg).appendChild(U.aviso('error', noEsta(fuera ? 'El equipo ' + c + ' (' + fuera.producto + ') está ' + U.estadoTxt(fuera.estado).toLowerCase() + ' en ' + (fuera.bodega || 'sin bodega') + '.' : 'El IMEI ' + c + ' no está en el inventario.'))); }
         return false;
       }
       U.vaciar(msg);
@@ -630,13 +635,13 @@
       if (tope && !bien && !no.length) return;
       U.pitido(!!no.length);
       msg.appendChild(U.aviso(no.length ? 'adv' : 'ok', [bien === 1 ? 'Se agregó 1 equipo.' : bien ? 'Se agregaron ' + bien + ' equipos.' : 'No se agregó ninguno.', ya ? (ya === 1 ? '1 ya estaba' : ya + ' ya estaban') + ' en la lista.' : '',
-        no.length ? 'No ' + (no.length === 1 ? 'está' : 'están') + ' para escoger: ' + no.join(', ') + '.' : ''].filter(Boolean).join(' ')));
+        no.length ? noEsta('No ' + (no.length === 1 ? 'está' : 'están') + ' para escoger: ' + no.join(', ') + '.') : ''].filter(Boolean).join(' ')));
     }
     /** Lo mismo desde la cámara, que queda abierta: el aviso también se ve ahí. */
     function leido(c) {
       var e = exacto(c), estaba = !!e && o.elegido(e);
       U.vaciar(msg);
-      if (!agregarCodigo(c) && !msg.firstChild) { U.pitido(true); msg.appendChild(U.aviso('error', 'El código ' + codigo(c) + ' no está en el inventario.')); }
+      if (!agregarCodigo(c) && !msg.firstChild) { U.pitido(true); msg.appendChild(U.aviso('error', noEsta('El código ' + codigo(c) + ' no está en el inventario.'))); }
       if (e && !o.elegido(e)) return null;
       return { tipo: e ? (estaba ? 'adv' : 'ok') : 'error', texto: msg.textContent, van: lista.filter(o.elegido).length };
     }
@@ -677,10 +682,11 @@
     });
     var cam = h('button', { type: 'button', class: 'btn', 'aria-label': 'Escanear con la cámara', onClick: function () {
       U.vaciar(msg);
+      if (o.alDia && U.deAntes()) o.alDia().then(function () { deAhora = true; }, function () { /* sigue siendo la de antes */ });
       escanear({ equipo: function (c) { return exacto(c, lista); }, alLeer: leido, escribir: function () { inp.focus(); } });
     } }, 'Cámara');
     pintar();
-    return { nodo: h('div', { class: 'pila selector' }, h('div', { class: 'con-boton' }, h('label', { class: 'campo' }, 'Agregar equipos', inp), cam), msg, res), refrescar: pintar, enfocar: function () { inp.focus(); }, equipos: function (l) { lista = l || []; pintar(); } };
+    return { nodo: h('div', { class: 'pila selector' }, h('div', { class: 'con-boton' }, h('label', { class: 'campo' }, 'Agregar equipos', inp), cam), msg, res), refrescar: pintar, enfocar: function () { inp.focus(); }, equipos: function (l) { lista = l || []; if (msg.textContent.indexOf(P.DE_ANTES) >= 0) U.vaciar(msg); pintar(); } };
   }
 
   // ---------- guardar ----------
@@ -724,7 +730,7 @@
     function traer(enDuda) {
       var d = b.closest('dialog');
       if (d && d.volverAAbrir) { d.volverAAbrir(); return; }
-      aparte = U.modal(enDuda ? 'No se sabe si quedó guardado' : 'No quedó guardado');
+      aparte = U.modal(enDuda ? 'No se sabe si quedó guardado' : 'No quedó guardado', { propia: true });
       aparte.cuerpo.appendChild(h('p', { style: 'margin:0;line-height:1.5' }, 'Salió de "' + donde + '" antes de que terminara de guardar.'));
       aparte.cuerpo.appendChild(msg);
       aparte.pie.appendChild(h('button', { type: 'button', class: 'btn', onClick: function () { aparte.cerrar(); } }, 'Dejarlo así'));
@@ -753,7 +759,7 @@
       }
       function fallo(e) {
         if (e.code === 'CONFIRMAR' && e.campo && !datos[e.campo]) {
-          return U.confirmar('Confirmar', e.message, 'Sí, continuar').then(function (si) {
+          return U.confirmar('Confirmar', e.message, 'Sí, continuar', false, true).then(function (si) { // lo acaba de preguntar el servidor: es de ahora
             if (si) { var d2 = Object.assign({}, datos); d2[e.campo] = true; return enviar(d2); }
             if (e.campo === 'confirmar_repetido') noVale(e); // el igual pudo registrarlo otra persona hace un momento: que lo vea
             return null;
@@ -768,9 +774,9 @@
         noVale(e);
         return null;
       }
-      /** Si dijo que no, lo que se había leído ya no sirve: al volver a abrir la ventana se trae otra vez, y no lo mismo de hace dos minutos. */
+      /** Si dijo que no, lo que se ve detrás ya no es lo de ahora: al cerrar la ventana se trae otra vez. */
       function noVale(e) {
-        if (e.code !== 'RED' && e.code !== 'AUTH') { rechazado = true; olvidar(); }
+        if (e.code !== 'RED' && e.code !== 'AUTH') rechazado = true;
         var d = e.code !== 'AUTH' && b.closest('dialog');
         if (d) d.addEventListener('close', alDejarla, { once: true });
         if (o.alFallar) o.alFallar(e);
@@ -796,7 +802,7 @@
   }
   /** Se cortó la red, la persona cambió algo y volvió a guardar, pero el primer intento sí había quedado: hay que decírselo, porque el cambio no entró. */
   function quedoLoDeAntes() {
-    var m = U.modal('Revise lo que quedó guardado');
+    var m = U.modal('Revise lo que quedó guardado', { propia: true });
     m.cuerpo.appendChild(h('p', { style: 'margin:0;line-height:1.5' }, 'Cuando se cortó la red, el primer intento sí se había guardado, con lo que decía en ese momento. Lo que cambió después no quedó: ábralo y corríjalo si hace falta.'));
     m.pie.appendChild(h('button', { type: 'button', class: 'btn btn-pri', onClick: function () { m.cerrar(); } }, 'Entendido'));
   }
@@ -804,11 +810,11 @@
   function falta(condicion, mensaje) { if (condicion) throw new Error(mensaje); }
 
   /**
-   * Formulario en ventana. o: {titulo, cuerpo:[nodos], accion, datos(), texto:'Guardar', alGuardar(data, repetida), clase, antes, alFallar(error)}
+   * Formulario en ventana. o: {titulo, cuerpo:[nodos], accion, datos(), texto:'Guardar', alGuardar(data, repetida), clase, antes, alFallar(error), propia (ver U.modal)}
    * → la ventana de U.modal. Se cierra sola al guardar bien.
    */
   function formulario(o) {
-    var m = U.modal(o.titulo, { alCerrar: o.alCerrar }), msg = h('div', { class: 'mensajes' });
+    var m = U.modal(o.titulo, { alCerrar: o.alCerrar, propia: o.propia }), msg = h('div', { class: 'mensajes' });
     (o.cuerpo || []).forEach(function (n) { if (n) m.cuerpo.appendChild(n); });
     m.cuerpo.appendChild(msg);
     m.guardar = botonGuardar(o.texto || 'Guardar', { accion: o.accion, datos: o.datos, msg: msg, clase: o.clase, antes: o.antes, alFallar: o.alFallar, alGuardar: function (d, rep) { m.cerrar(true); if (o.alGuardar) o.alGuardar(d, rep); } });
@@ -908,7 +914,7 @@
   }
   /** Botones pequeños de una fila: [{texto, clase, clic, id}] (los falsos se omiten). */
   function acciones(lista) {
-    return h('div', { class: 'acciones' }, lista.filter(Boolean).map(function (a) { return h('button', { type: 'button', class: 'btn btn-peq ' + (a.clase || ''), 'data-accion': a.id || null, 'aria-label': a.aria || null, onClick: function (e) { e.stopPropagation(); a.clic(e); } }, a.texto); }));
+    return h('div', { class: 'acciones' }, lista.filter(Boolean).map(function (a) { return h('button', { type: 'button', class: 'btn btn-peq ' + (a.clase || ''), 'data-accion': a.id || null, 'data-id': a.de || null, 'aria-label': a.aria || null, onClick: function (e) { e.stopPropagation(); a.clic(e); } }, a.texto); }));
   }
   /** Lista de datos: [['Etiqueta', valor], …] (los vacíos se omiten). */
   function datos(pares) {
@@ -922,7 +928,7 @@
     telTxt: telTxt, atraso: atraso, semaforo: semaforo, telefonoWa: telefonoWa, whatsapp: whatsapp, copiar: copiar, aNumero: aNumero,
     campoDinero: campoDinero, campoTexto: campoTexto, campoRecibe: campoRecibe, campoFecha: campoFecha, campoLista: campoLista, casilla: casilla, segmento: segmento, combo: combo,
     campoTercero: campoTercero, llenar: llenar, campoMedio: campoMedio, campoPagos: campoPagos, campoMargen: campoMargen,
-    periodo: periodo, rango: rango, tipoRango: tipoRango, fechaPosible: posible, rangoTxt: rangoTxt, masDias: masDias, selectorEquipos: selectorEquipos, escanear: escanear, noLlego: noLlego, codigo: codigo, leido: leido, esSuyo: esSuyo, codigosPegados: codigosPegados,
+    deLaVisita: deLaVisita, periodo: periodo, rango: rango, tipoRango: tipoRango, fechaPosible: posible, rangoTxt: rangoTxt, masDias: masDias, selectorEquipos: selectorEquipos, escanear: escanear, noLlego: noLlego, codigo: codigo, leido: leido, esSuyo: esSuyo, codigosPegados: codigosPegados,
     botonGuardar: botonGuardar, guardando: function () { return enCurso > 0; }, falta: falta, formulario: formulario, pedirMotivo: pedirMotivo, casillaSoporte: casillaSoporte, envioSoporte: envioSoporte,
     tarjeta: tarjeta, pestanas: pestanas, buscador: buscador, acciones: acciones, datos: datos, barraTotal: barraTotal
   };

@@ -122,10 +122,11 @@ module.exports = async ({ abrir, assert, foto }) => {
     await p.goBack(); await p.waitForFunction(() => location.hash === '#finanzas/plan'); await t.quieto();
     // en el celular la rueda se corre al abrir otra sección, y debajo del dedo queda una opción: un segundo toque ahí, medio segundo después, no se va a ella
     await t.ir('inicio/resumen'); await jota(); const q = await nombre(p, 'ventas').boundingBox(), dedo = [q.x + q.width / 2, q.y + q.height / 2];
-    await p.touchscreen.tap(...dedo); await p.waitForTimeout(500);
+    const cdp = await p.context().newCDPSession(p), h0 = Date.now() / 1000, toca = async (seg) => { for (const [type, touchPoints, ya] of [['touchStart', [{ x: dedo[0], y: dedo[1] }], 0], ['touchEnd', [], .02]]) await cdp.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: h0 + seg + ya }); }; // con la hora del dedo escrita: no depende de qué tan ocupado esté este computador
+    await toca(0); await p.waitForTimeout(500);
     assert.equal(await p.evaluate(([x, y]) => document.elementFromPoint(x, y).closest('button').dataset.op, dedo), 'ventas/margenes');
-    await p.touchscreen.tap(...dedo); assert.deepEqual([await abierto(p), await hash(p)], [true, '#inicio/resumen']);
-    await p.waitForTimeout(700); await p.touchscreen.tap(...dedo); assert.equal(await hash(p), '#ventas/margenes', 'pasado ese rato, sí');
+    await toca(.5); assert.deepEqual([await abierto(p), await hash(p)], [true, '#inicio/resumen']);
+    await toca(.9); assert.equal(await hash(p), '#ventas/margenes', 'pasado ese rato, sí');
     await p.goBack(); await p.goBack(); await p.waitForFunction(() => location.hash === '#finanzas/plan'); await t.quieto();
     // en Android, «Atrás» le pide cerrar a lo que esté abierto antes de devolverse: sirve también recién abierta la app, cuando no hay a dónde
     await p.evaluate(() => { const V = window.CloseWatcher; window.CloseWatcher = function () { return (window.vigia = new V()); }; }); await jota();

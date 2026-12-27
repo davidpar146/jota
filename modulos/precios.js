@@ -45,6 +45,7 @@
   // ================= PRECIO SUGERIDO =================
   S.precio = function (ctx) {
     var root = U.vaciar(ctx.root);
+    ctx.ponerAlDia = function () { return Promise.resolve(); }; // la calculadora no tiene nada de antes; la otra pestaña pone la suya
     if (!ctx.admin) { root.appendChild(porEquipos(ctx)); return; }
     // Cada pestaña se arma una sola vez: al volver, lo elegido y lo escrito sigue ahí.
     var nodos = {};
@@ -58,10 +59,12 @@
   /** Elegir cliente y equipos y ver cuánto cobrar. Al administrador le muestra además costo, margen, ganancia y mínimo. */
   function porEquipos(ctx) {
     var cliente = null, elegidos = [], filas = {}, cotizado = {}, aMano = {}, margen = null, redondeo = 10000;
-    var turno = 0, enCamino = false, fallo = false, espera = null, inventario = [];
+    var turno = 0, enCamino = false, fallo = false, espera = null;
+    var faltan = String(ctx.params.equipos || '').split(',').filter(Boolean), noEstan = null; // los del enlace que no salen en el inventario (en el de antes puede faltar uno que acaba de llegar) y el aviso que lo dice
     var esperaCliente = !!ctx.params.cliente; // viene en el enlace: sin saber quién es saldría el precio general como si fuera el suyo
 
-    ctx.releer = function () { /* lo que está cotizando no se vuelve a pintar porque no se pudo crear el cliente */ };
+    /** Llegó lo de ahora: el inventario y los clientes. Lo elegido y lo escrito se quedan. */
+    ctx.ponerAlDia = function () { return Promise.all([cargarInventario(), traerClientes()]); };
 
     var msg = h('div', { class: 'mensajes' }), lista = h('div', { class: 'prc-lista' }), zonaMargen = h('div', { class: 'prc-margen', hidden: true });
     var vacio = h('div', { class: 'vacio' }, 'Elija uno o varios equipos y aquí sale cuánto cobrar.');
@@ -120,14 +123,14 @@
 
     // ----- cada equipo elegido -----
     function filaEquipo(e) {
-      var precio = h('div', { class: 'prc-precio' }), antes = h('div', { class: 'nota prc-antes' }), estado = h('div'), gana = h('p', { class: 'prc-gana' });
+      var precio = h('div', { class: 'prc-precio' }), antes = h('div', { class: 'nota prc-antes' }), estado = h('div'), gana = h('p', { class: 'prc-gana' }), senas = h('small');
       var tocado = false; // si la persona abre o cierra el detalle, se deja como lo puso
       var detalle = h('details', { class: 'prc-detalle', hidden: true }, h('summary', { onClick: function () { tocado = true; } }, 'Costo, margen y mínimo')), datos = h('div');
       detalle.appendChild(datos);
       var campo = ctx.admin ? UI.campoDinero('¿Y si cobro…?', { alCambiar: function (n) { if (n) aMano[e.id] = n; else delete aMano[e.id]; actualizar(); pintarTotal(); } }) : null;
       var nodo = h('article', { class: 'prc-eq', 'data-equipo': e.id },
         h('div', { class: 'prc-eq-cab' },
-          h('div', { class: 'selec-txt' }, h('b', null, nombreEquipo(e)), h('small', null, [e.imei, e.bodega, e.procedencia === 'nuevo' ? '' : U.procTxt(e.procedencia) + (e.bateria_pct ? ' ' + e.bateria_pct + ' %' : ''), e.estado === 'disponible' ? '' : U.estadoTxt(e.estado), diasTxt(e)].filter(Boolean).join(' · '))),
+          h('div', { class: 'selec-txt' }, h('b', null, nombreEquipo(e)), senas),
           h('button', { type: 'button', class: 'btn btn-peq', 'aria-label': 'Quitar ' + nombreEquipo(e) + ' ' + e.imei, onClick: function () { quitar(e); } }, 'Quitar')),
         h('div', { class: 'prc-eq-cuerpo' }, h('div', null, precio, antes, estado), campo ? h('div', { class: 'prc-siCobro' }, campo.nodo) : null),
         ctx.admin ? [gana, detalle] : null);
@@ -135,6 +138,8 @@
       function actualizar() {
         var c = cotizado[e.id], p = precioDe(e), sug = c ? sugeridoDe(c) : null;
         U.vaciar(estado); antes.textContent = ''; gana.textContent = '';
+        senas.textContent = [e.imei, e.bodega, e.procedencia === 'nuevo' ? '' : U.procTxt(e.procedencia) + (e.bateria_pct ? ' ' + e.bateria_pct + ' %' : ''), e.estado === 'disponible' ? '' : U.estadoTxt(e.estado), diasTxt(e)].filter(Boolean).join(' · ');
+        if (e.fuera) estado.appendChild(h('span', null, chip('rojo', '● Ya no está disponible'), ' '));
         precio.textContent = !c && !p ? (fallo ? 'Falta calcularlo' : 'Calculando…') : p ? U.cop(p) : 'Sin precio';
         precio.classList.toggle('prc-gris', !p);
         if (!c) return;
@@ -259,7 +264,7 @@
     var sinClientes = null; // el aviso de que no llegaron. Se piden otra vez solos: lo que ya eligió se queda
     function traerClientes(pedidos) {
       if (sinClientes) { sinClientes.remove(); sinClientes = null; }
-      (pedidos || campoCli.traer()).then(function () {
+      return (pedidos || campoCli.traer()).then(function () {
         if (!esperaCliente) return;
         esperaCliente = false;
         if (!cliente) msg.appendChild(U.aviso('adv', 'Ese cliente ya no está activo. Estos son los precios generales.'));
@@ -271,17 +276,27 @@
     }
     traerClientes(campoCli.listo);
 
+    /** La primera vez y al ponerse al día: lo elegido no se quita, y su renglón dice si ya no está disponible. */
     function cargarInventario() {
       return UI.equipos().then(function (l) {
-        inventario = l;
-        var pedidos = String(ctx.params.equipos || '').split(',').filter(Boolean), faltan = 0;
-        sel = UI.selectorEquipos({ equipos: inventario, filtro: sePuedeVender, elegido: function (e) { return !!filas[e.id]; }, alAgregar: agregar, alQuitar: quitar,
-          detalle: diasTxt });
-        U.vaciar(zonaSel).appendChild(sel.nodo);
-        pedidos.forEach(function (id) { var e = inventario.filter(function (x) { return x.id === id && sePuedeVender(x); })[0]; if (e) agregar(e, true); else faltan++; });
-        if (pedidos.length) sel.refrescar();
-        if (faltan) msg.appendChild(U.aviso('adv', faltan === 1 ? 'Uno de los equipos ya no está disponible.' : faltan + ' de los equipos ya no están disponibles.'));
-      }, function (e) { U.vaciar(zonaSel).appendChild(reintentar(e, function () { cargarInventario(); if (sinClientes) traerClientes(); })); });
+        function deAhora(id) { return l.filter(function (x) { return x.id === id; })[0]; }
+        var van = faltan.length, primera = !sel;
+        if (primera) {
+          sel = UI.selectorEquipos({ filtro: sePuedeVender, elegido: function (e) { return !!filas[e.id]; }, alAgregar: agregar, alQuitar: quitar, detalle: diasTxt, alDia: cargarInventario });
+          U.vaciar(zonaSel).appendChild(sel.nodo);
+        }
+        elegidos.forEach(function (e) { var x = deAhora(e.id); Object.assign(e, x); e.fuera = !x || !sePuedeVender(x); });
+        faltan = faltan.filter(function (id) { var x = deAhora(id), hay = !!x && sePuedeVender(x); if (hay) agregar(x, true); return !hay; });
+        sel.equipos(l);
+        if (primera || faltan.length < van) {
+          if (noEstan) noEstan.remove();
+          noEstan = faltan.length ? msg.appendChild(U.aviso('adv', faltan.length === 1 ? 'Uno de los equipos ya no está disponible.' : faltan.length + ' de los equipos ya no están disponibles.')) : null;
+        }
+        refrescar(true);
+      }, function (e) {
+        if (sel) throw e;
+        U.vaciar(zonaSel).appendChild(reintentar(e, function () { cargarInventario(); if (sinClientes) traerClientes(); }));
+      });
     }
     cargarInventario();
 
@@ -299,7 +314,9 @@
     var cont = h('div', { class: 'prc-dos' });
     function cargar() {
       U.vaciar(cont).appendChild(h('div', { class: 'card vacio' }, 'Cargando…'));
-      Promise.all([UI.tasa(), UI.leer('getMargenes')]).then(function (r) { armar(r[0].valor, r[1]); }, function (e) { U.vaciar(cont).appendChild(reintentar(e, cargar)); });
+      Promise.all([UI.leer('getMargenes'), UI.tasa()]).then(function (r) {
+        return UI.tasa().then(function (t) { armar(t.valor, r[0]); }); // otra vez: la primera pudo ser la de antes, y con esa no se calcula
+      }).then(null, function (e) { U.vaciar(cont).appendChild(reintentar(e, cargar)); });
     }
     function armar(tasaHoy, m) {
       var n = UI.campoDinero('Cuántos equipos', { prefijo: '', valor: 1, alCambiar: calcular });
@@ -424,15 +441,19 @@
     var zona = h('div', { class: 'familias' }), pie = h('div', { class: 'prc-pie' }), msgPie = h('div', { class: 'mensajes' });
     [zona, pie].forEach(function (n) { root.appendChild(n); });
 
-    function cargar() {
+    ctx.releer = function () { return editar ? null : Promise.all([cargar(true), campoCli.traer().then(null, function () { /* el mismo campo ofrece pedirla otra vez */ })]); }; // escribiendo precios no se toca nada
+    /** sinBorrar === true: lo que se ve se queda hasta que llegue lo de ahora. */
+    function cargar(sinBorrar) {
       var mio = ++turno;
-      datos = null; grupos = []; // los precios generales, o los de otro cliente, no se pueden volver a pintar bajo el nombre de este
-      U.vaciar(pie);
-      U.vaciar(zona).appendChild(h('div', { class: 'card vacio' }, 'Cargando…'));
+      if (sinBorrar !== true || !datos) {
+        datos = null; grupos = []; // los precios generales, o los de otro cliente, no se pueden volver a pintar bajo el nombre de este
+        U.vaciar(pie);
+        U.vaciar(zona).appendChild(h('div', { class: 'card vacio' }, 'Cargando…'));
+      }
       return API.llamar('listaPrecios', { cliente_id: clienteId, incluir_reparacion: reparacion }).then(function (d) {
         if (mio !== turno) return;
         datos = d; grupos = agruparLista(d.productos); pintar();
-      }, function (e) { if (mio === turno) U.vaciar(zona).appendChild(reintentar(e, cargar)); });
+      }, function (e) { if (mio === turno && !datos) U.vaciar(zona).appendChild(reintentar(e, cargar)); });
     }
 
     /** Lo que se ve con los filtros puestos: los mismos grupos, solo con los colores que pasan. */

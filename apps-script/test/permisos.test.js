@@ -794,7 +794,7 @@ test('al salir o al entrar otra persona, la app olvida lo que vio y lo que dejó
   let responde = (c) => ({ ok: true, data: c.session === 's-admin' ? [{ costo_total: 1234567 }] : [{}] });
   const ctx = vm.createContext({
     console, setTimeout, clearTimeout, sessionStorage: guardado, JotaMock: { handle: (c) => { pedidos.push(c.action); return Promise.resolve(responde(c)); } },
-    Pantallas: { ui: {}, invalidar() {} }, JOTA_CONFIG: {}, document: { addEventListener() {} }
+    Pantallas: { ui: {} }, JOTA_CONFIG: {}, document: { addEventListener() {}, querySelector: () => null }
   });
   ctx.window = ctx;
   for (const f of ['util.js', 'api.js', path.join('modulos', 'ui.js')]) vm.runInContext(fs.readFileSync(path.join(fuera, f), 'utf8'), ctx, { filename: f });

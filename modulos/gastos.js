@@ -129,7 +129,7 @@
   function ventanaCategoria(ctx, c, o) {
     var nombre = UI.campoTexto('Nombre', { valor: c.nombre || '', max: 60, ejemplo: 'Ej.: Parqueadero' }), clase = campoClase(c.clase, c.sistema);
     var m = UI.formulario({
-      titulo: c.id ? 'Corregir categoría' : 'Nueva categoría', texto: c.id ? 'Guardar' : 'Crear categoría', accion: 'guardarCategoria',
+      titulo: c.id ? 'Corregir categoría' : 'Nueva categoría', texto: c.id ? 'Guardar' : 'Crear categoría', accion: 'guardarCategoria', propia: !c.id,
       cuerpo: [nombre.nodo, c.sistema ? h('p', { class: 'nota' }, 'La usa la app para ' + c.uso + ': puede cambiarle el nombre, pero no la clase, y no se elimina.') : null, clase.nodo].concat(o.cuerpo || []),
       datos: function () {
         exigir(!nombre.valor(), 'Escriba el nombre de la categoría.', nombre.input); UI.falta(!clase.valor(), 'Elija la clase.');
@@ -318,7 +318,7 @@
     function anotar(x) { guardados.push(x); if (o.alGuardar) o.alGuardar(x); }
     function terminar() { if (ya && !m.guardar.disabled) anotar(ya); ya = null; if (guardados.length && o.alTerminar) o.alTerminar(guardados, !!g); }
 
-    var m = U.modal(o.titulo || (g ? 'Corregir gasto' : 'Nuevo gasto'), { alCerrar: function (v) { if (v !== true) terminar(); } });
+    var m = U.modal(o.titulo || (g ? 'Corregir gasto' : 'Nuevo gasto'), { propia: !g && !o.titulo, alCerrar: function (v) { if (v !== true) terminar(); } });
     [hecho, valor.nodo, cambio, desc.nodo, sugeridos, zonaCat, h('div', { class: 'campo' }, '¿De qué cuenta salió?', zonaCuentas, sinCuentas), zonaDebe, h('div', { class: 'campos' }, fecha.nodo, tasa.nodo), gmf.nodo, resumen,
       g ? h('p', { class: 'nota' }, [g.origen_texto || 'Registró ' + g.usuario + ' el ' + U.fecha(g.creado), g.conciliado ? 'Ya está conciliado con el banco' : ''].filter(Boolean).join(' · ') + '.') : null
     ].forEach(function (n) { if (n) m.cuerpo.appendChild(n); });
@@ -466,18 +466,29 @@
     /** De qué fechas es lo que se pide; las dos listas de todas las fechas llevan su nombre. */
     function deCuando() { var r = periodo.valor(); return st.revisar ? 'revisar' : st.falta ? 'falta' : r.desde + ' ' + r.hasta; }
     ctx.releer = cargar;
+    /** Lo que se veía se va: es de otras fechas, o de antes de guardar. */
+    function soltar() { datos = null; editables = []; U.vaciar(resumen); filtros.classList.add('oculto'); pintarMarcas(); }
     function cargar() {
       var mio = ++turno, estas = deCuando();
       if (estas !== fechas) { // lo de otro mes no se queda a la vista bajo el título de este, y menos si este no llega
-        fechas = estas; datos = null; editables = []; U.vaciar(resumen); filtros.classList.add('oculto'); pintarMarcas();
+        fechas = estas; soltar();
         U.vaciar(zona).appendChild(h('div', { class: 'vacio' }, 'Cargando…'));
       }
-      [resumen, zona].forEach(function (n) { n.classList.add('gas-cargando'); n.setAttribute('aria-busy', 'true'); });
-      return pedir().then(function (x) { if (mio === turno) { datos = x[0]; listas = x[1]; pintar(); } }, function (e) {
+      [avisos, resumen, zona].forEach(function (n) { n.classList.add('gas-cargando'); n.setAttribute('aria-busy', 'true'); });
+      return pedir().then(function (x) {
         if (mio !== turno) return;
-        if (datos) decir('error', e.message); else U.vaciar(zona).appendChild(h('div', { class: 'pila', style: 'padding:10px' }, U.aviso('error', e.message), h('div', null, boton('Intentar de nuevo', cargar))));
+        var siguen = {};
+        datos = x[0]; listas = x[1];
+        datos.gastos.forEach(function (g) { if (st.sel[g.id] && g.editable) siguen[g.id] = g; });
+        st.sel = siguen; // lo marcado, con lo que vale ahora; el que otra persona eliminó ya no cuenta
+        if (!deTodas) ['clase', 'categoria', 'cuenta'].forEach(function (k) { st[k] = ctx.params[k] || ''; }); // el filtro del enlace que no salía en lo de antes, como una categoría que acaban de crear
+        pintar();
+      }, function (e) {
+        if (mio !== turno) return;
+        soltar(); U.vaciar(avisos);
+        U.vaciar(zona).appendChild(h('div', { class: 'pila', style: 'padding:10px' }, U.aviso('error', e.message), h('div', null, boton('Intentar de nuevo', cargar))));
       }).then(function () {
-        if (mio === turno) [resumen, zona].forEach(function (n) { n.classList.remove('gas-cargando'); n.removeAttribute('aria-busy'); });
+        if (mio === turno) [avisos, resumen, zona].forEach(function (n) { n.classList.remove('gas-cargando'); n.removeAttribute('aria-busy'); });
       });
     }
     function filtrar(clase, categoria, bajar) {
@@ -705,9 +716,9 @@
 
     P.cargando(ctx.root);
     recordar(); // además quita "nuevo" y "g" de la dirección: al recargar no se abre otra vez la ventana
-    if (q.nuevo) nuevo(); // de una vez: se puede ir escribiendo el valor mientras llega la lista
-    var primero = ++turno;
-    return pedir().then(function (x) {
+    var primero = ++turno, lista = pedir();
+    if (q.nuevo) nuevo(); // de una vez: se puede ir escribiendo el valor mientras llega la lista. Va después de pedirla: con una ventana abierta no se sabría que es de antes
+    return lista.then(function (x) {
       if (primero === turno) { datos = x[0]; listas = x[1]; fechas = deCuando(); }
       var root = U.vaciar(ctx.root);
       [zonaMsg.nodo, arriba, avisos, resumen, filtros, zona, barraMarcar].forEach(function (n) { root.appendChild(n); });
@@ -719,8 +730,9 @@
   // ---------- pantalla: categorías ----------
   Pantallas.S.categorias = function (ctx) {
     var listas = null, texto = '', zonaMsg = zonaMensajes(), decir = zonaMsg.decir, zona = h('div', { class: 'gas-tablero' });
-    function cargar() { return leerListas().then(function (r) { listas = r; pintar(); }, function (e) { decir('error', e.message); }); }
-    function hecho(t) { decir('ok', t); return cargar(); }
+    function cargar() { return leerListas().then(function (r) { listas = r; zona.classList.remove('gas-cargando'); pintar(); }, function (e) { P.fallo(ctx, e); }); }
+    function hecho(t) { decir('ok', t); zona.classList.add('gas-cargando'); return cargar(); } // apagadas hasta que llegue lo de ahora
+    ctx.releer = cargar;
 
     function crear(clase, nombre) { ventanaCategoria(ctx, { clase: clase, nombre: nombre }, { alGuardar: function (c) { hecho('Categoría creada: ' + c.nombre + ' (' + c.clase_nombre.toLowerCase() + '). Ya sale al registrar un gasto.'); } }); }
     function verGastos(c) { ctx.ir('finanzas', 'gastos', { categoria: c.id, desde: c.desde || UI.rango('anio', U.hoyISO()).desde, hasta: c.hasta > U.hoyISO() ? c.hasta : U.hoyISO() }); }

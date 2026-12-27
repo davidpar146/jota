@@ -385,7 +385,7 @@
     o = o || {};
     var det = null, primera = '', tocado = false, yendo = false, todoElHistorial = false;
     var msg = h('div', { class: 'mensajes', 'aria-live': 'polite' }), cuerpo = h('div', { class: 'pila eqp-cuerpo' });
-    var m = U.modal(eq.producto || 'Equipo', { alCerrar: function () {
+    var m = U.modal(eq.producto || 'Equipo', { propia: true, alCerrar: function () {
       if (yendo || !tocado) return;
       if (o.alCambiar) o.alCambiar(det);
       // En las demás pantallas no se recarga: se perdería una venta o un abono a medio escribir
@@ -418,7 +418,7 @@
     };
     function abrir() {
       U.vaciar(cuerpo);
-      if (eq.estado) cuerpo.appendChild(cabecera(eq, null));
+      if (eq.estado && !U.deAntes()) cuerpo.appendChild(cabecera(eq, null)); // con la lista de antes no se dice dónde está hasta saberlo
       cuerpo.appendChild(h('div', { class: 'vacio' }, 'Cargando…'));
       pedir().then(function (d) { det = d; primera = firma(); pintar(); }, function (e) { U.vaciar(cuerpo).appendChild(U.aviso('error', e.message)); cuerpo.appendChild(h('div', null, boton('Intentar de nuevo', abrir))); });
     }
@@ -519,21 +519,34 @@
     return m;
   }
 
+  /** Mientras termina pedir(), las listas quedan opacas y no se pueden tocar. Si no llegan, así siguen hasta que las pida otra vez: son de antes de guardar, y lo que tenga escrito no se pierde. */
+  function conEspera(ctx, pedir) {
+    var listas = ctx.root.lastElementChild;
+    listas.classList.add('eqp-espera');
+    return pedir().then(function () { listas.classList.remove('eqp-espera'); }, function (e) {
+      ctx.avisar('error', [e.message + ' ', boton('Intentar de nuevo', function () { ctx.limpiarAvisos(); conEspera(ctx, pedir); }, 'btn-peq')]);
+    });
+  }
+
   // ---------- SERVICIO TÉCNICO ----------
   Pantallas.S.servicio = function (ctx) {
     P.cargando(ctx.root);
-    var admin = ctx.admin, datos = null, bodegas = [], bajas = null, sel = {}, tabs = null;
+    var admin = ctx.admin, datos = null, bodegas = [], bajas = null, sel = {}, tabs = null, repintar = null, espera = null; // repintar: la pestaña abierta se pone al día en su sitio, sin quitarle el cursor al buscador
     var st = { texto: '', filtro: ctx.params.ver === 'carga' ? 'carga' : '', ver: POR_TANDA }, hist = { texto: '', filtro: '', ver: POR_TANDA }, baj = { texto: '', ver: POR_TANDA };
     var msg = h('div', { class: 'mensajes', 'aria-live': 'polite' });
     function traer() { return Promise.all([UI.leer('listarReparaciones', {}), bodegasPropias()]).then(function (r) { datos = r[0]; bodegas = r[1]; }); }
-    ctx.releer = refrescar;
     /** Vuelve a pedir la lista sin perder la búsqueda ni la pestaña. */
     function refrescar() {
-      ctx.root.classList.add('eqp-espera');
-      return traer().then(function () {
+      return conEspera(ctx, function () { return traer().then(function () {
         var siguen = {}; datos.en_servicio.forEach(function (e) { if (sel[e.id]) siguen[e.id] = true; });
-        sel = siguen; ctx.root.classList.remove('eqp-espera'); titulos(); tabs.ver(tabs.actual(), true);
-      }, function (e) { ctx.root.classList.remove('eqp-espera'); ctx.avisar('error', e.message); });
+        sel = siguen; titulos(); return repintar();
+      }); });
+    }
+    function alDia() {
+      var antes = datos.en_servicio.filter(function (e) { return sel[e.id]; });
+      return refrescar().then(function () {
+        P.desmarcados(ctx, msg, antes.filter(function (e) { return !sel[e.id]; }), 'en servicio técnico');
+      });
     }
     function decir(tipo, texto, extra) { U.vaciar(msg).appendChild(U.aviso(tipo, texto)); if (extra) msg.appendChild(h('div', { class: 'acciones' }, extra)); }
     function guardado(d, texto, extra) {
@@ -553,13 +566,14 @@
       var lista = datos.en_servicio, chips = h('div'), zona = h('section', { class: 'card tabla eqp-serv' }), barra = h('div', { class: 'barra-tras activa eqp-barra' });
       var es = { carga: function (e) { return e.dias_en_servicio === null; }, viejos: function (e) { return e.dias_en_servicio > 15; }, valor: function (e) { return !!e.ultima && !!e.ultima.falta_valor; }, marcados: function (e) { return !!sel[e.id]; } };
       var bus = P.campoImei('Buscar', st.texto, function (c) { marcarCodigo(c); });
+      var caja = h('section', { class: 'card pila' }, bus.nodo, chips);
       bus.input.placeholder = 'Modelo, IMEI o bodega';
       bus.input.classList.remove('imei-input'); bus.input.setAttribute('autocapitalize', 'none');
       bus.input.addEventListener('input', function () { st.texto = bus.input.value; st.ver = POR_TANDA; pintar(); });
       /** Con el lector o la cámara, cada IMEI leído queda marcado. */
       function marcarCodigo(c) {
         var cod = U.limpiarCodigo(c), e = lista.filter(function (x) { return cod && (x.imei === cod || x.imei2 === cod || x.serie === cod); })[0];
-        if (!e) { if (/^\d{12,}$/.test(cod)) { U.pitido(true); decir('adv', 'El IMEI ' + cod + ' no está en servicio técnico.'); } st.texto = bus.input.value; pintar(); if (!filtrados().length) bus.input.select(); return; } // el siguiente que lea el lector lo reemplaza
+        if (!e) { if (/^\d{12,}$/.test(cod)) { U.pitido(true); decir('adv', 'El IMEI ' + cod + ' no está en servicio técnico.' + (U.deAntes() ? P.DE_ANTES : '')); } st.texto = bus.input.value; pintar(); if (!filtrados().length) bus.input.select(); return; } // el siguiente que lea el lector lo reemplaza
         sel[e.id] = true; U.pitido(false); bus.input.value = st.texto = ''; decir('ok', 'Marcado: ' + e.producto + ' · ' + e.imei); pintar(); bus.input.focus();
       }
       function filtrados() {
@@ -572,6 +586,7 @@
         var fil = filtrados(), nm = fil.filter(function (e) { return sel[e.id]; }).length;
         U.vaciar(chips).appendChild(filtros('Filtrar', [{ id: '', texto: 'Todos', n: lista.length }, { id: 'carga', texto: 'Desde la carga inicial', n: cuantos('carga') }, { id: 'viejos', texto: 'Más de 15 días', n: cuantos('viejos') },
           { id: 'valor', texto: 'Falta el valor', n: cuantos('valor') }, { id: 'marcados', texto: 'Marcados', n: cuantos('marcados') }], st.filtro, function (id) { st.filtro = id; st.ver = POR_TANDA; pintar(); }));
+        mostrar(caja, lista.length);
         U.vaciar(zona);
         if (fil.length) {
           var todos = h('input', { type: 'checkbox', checked: nm === fil.length, 'data-marcar-todos': '1' });
@@ -598,7 +613,7 @@
         pintarBarra();
       }
       // --- barra con lo que se hace en grupo ---
-      var destino = h('select', { 'aria-label': 'En qué bodega quedan' }, h('option', { value: '' }, 'Quedan donde están'), bodegas.map(function (b) { return h('option', { value: b.id }, 'Pasan a ' + b.nombre); }));
+      var destino = h('select', { 'aria-label': 'En qué bodega quedan' }, h('option', { value: '' }, 'Quedan donde están'));
       var listos = UI.botonGuardar('Ya están listos', {
         accion: 'cambiarEstadoEquipos', msg: msg, datos: function () { return { ids: marcados().map(function (e) { return e.id; }), estado: 'disponible', bodega_id: destino.value }; },
         antes: function (d) {
@@ -607,7 +622,7 @@
         },
         alGuardar: function (d) {
           var ids = marcados().map(function (e) { return e.id; });
-          sel = {}; st.filtro = '';
+          sel = {}; st.filtro = ''; destino.value = '';
           guardado(d, 'Listo: ' + (d.cambiados === 1 ? 'el equipo quedó disponible' : equiposTxt(d.cambiados) + ' quedaron disponibles') + '.', UI.botonGuardar('Devolver' + (ids.length === 1 ? 'lo' : 'los') + ' a servicio técnico', {
             accion: 'cambiarEstadoEquipos', msg: msg, clase: 'btn-peq', datos: function () { return { ids: ids, estado: 'reparacion', deshacer: true }; }, alGuardar: function (x) { guardado(x, 'Listo: ' + (x.cambiados === 1 ? 'volvió' : 'volvieron') + ' a servicio técnico, como ' + (x.cambiados === 1 ? 'estaba' : 'estaban') + '.'); }
           }));
@@ -618,10 +633,15 @@
         admin ? boton('Sacar del inventario', function () { formBaja(ctx, marcados(), function (d, t) { sel = {}; guardado(d, t); }); }, 'btn-peq btn-peligro', 'baja') : null, h('div', { class: 'eqp-barra-hacer' }, destino, listos)].forEach(function (n) { if (n) barra.appendChild(n); });
       function pintarBarra() { var n = marcados().length; mostrar(barra, n); U.vaciar(texto).appendChild(h('strong', null, son(n, 'marcado', 'marcados'))); }
 
-      if (lista.length) cont.appendChild(h('section', { class: 'card pila' }, bus.nodo, chips));
+      cont.appendChild(caja);
       cont.appendChild(zona);
       cont.appendChild(h('div', { class: 'barra-tras-pie' }, msg, barra));
-      pintar();
+      repintar = function () {
+        lista = datos.en_servicio;
+        P.ponerOpciones(destino, bodegas.map(function (b) { return { id: b.id, nombre: 'Pasan a ' + b.nombre }; }));
+        pintar();
+      };
+      repintar();
     }
 
     // --- historial ---
@@ -657,6 +677,7 @@
       cont.appendChild(h('section', { class: 'card pila' }, bus.nodo, admin ? chips : null));
       cont.appendChild(msg);
       cont.appendChild(zona);
+      repintar = function () { todas = datos.reparaciones; pintar(); };
       pintar();
     }
 
@@ -679,7 +700,9 @@
       cont.appendChild(msg);
       cont.appendChild(h('section', { class: 'card' }, bus.nodo));
       cont.appendChild(zona);
-      (function pedir() { UI.leer('listarBajas', {}).then(function (l) { bajas = l; pintar(); }, function (e) { noLlego(zona, e, pedir); }); })();
+      var ya = false; // ya se está viendo la lista
+      repintar = function pedir() { return UI.leer('listarBajas').then(function (l) { ya = true; bajas = l; pintar(); }, function (e) { if (ya) throw e; /* ver conEspera */ noLlego(zona, e, pedir); }); };
+      espera = repintar();
     }
 
     function hojas() {
@@ -726,6 +749,8 @@
         { actual: ctx.params.tab, alCambiar: function () { U.vaciar(msg); } });
       root.appendChild(tabs.nodo);
       titulos();
+      ctx.releer = alDia;
+      return espera;
     }, function (e) { P.fallo(ctx, e); });
   };
 
@@ -752,7 +777,7 @@
       }, function () { cat.opciones([{ id: OTRA, texto: 'Escribirla' }], ''); });
       pintar();
       formulario({
-        titulo: p ? 'Corregir el producto' : 'Producto nuevo', accion: 'guardarProducto', cuerpo: [h('div', { class: 'campos' }, cat.nodo, otra.nodo), mod.nodo, h('div', { class: 'campos' }, cap.nodo, col.nodo), vista],
+        titulo: p ? 'Corregir el producto' : 'Producto nuevo', accion: 'guardarProducto', propia: !p, cuerpo: [h('div', { class: 'campos' }, cat.nodo, otra.nodo), mod.nodo, h('div', { class: 'campos' }, cap.nodo, col.nodo), vista],
         datos: function () {
           var c = cat.valor() === OTRA ? otra.valor() : cat.valor();
           UI.falta(!c, 'Elija la categoría.'); UI.falta(!mod.valor(), 'Escriba el modelo.');
@@ -828,18 +853,21 @@
 
   Pantallas.S.productos = function (ctx) {
     P.cargando(ctx.root);
-    var todos = [], tabs = null, costos = vistaCostos(), st = { texto: '', filtro: '', ver: POR_TANDA }, msg = h('div', { class: 'mensajes', 'aria-live': 'polite' });
+    var todos = [], tabs = null, costos = vistaCostos(), st = { texto: '', filtro: '', ver: POR_TANDA }, msg = h('div', { class: 'mensajes', 'aria-live': 'polite' }), elegidos = {}, repintar = null, espera = null; // repintar: la pestaña abierta se pone al día en su sitio
     function traer() { return UI.leer('listarProductos', { incluir_inactivos: true }).then(function (l) { todos = l; }); }
     /** Lo que se ve en "Equipos sin costo". `antes`: la anterior, para volver a pedir la lista sin perder lo escrito. */
     function vistaCostos(antes) {
-      var v = { nodo: null, texto: antes ? antes.texto : '', filtro: antes ? antes.filtro : '', escrito: antes ? antes.escrito : {}, buscar: function (t) { v.texto = t; v.filtro = ''; } };
+      var v = { nodo: null, poner: null, texto: antes ? antes.texto : '', filtro: antes ? antes.filtro : '', escrito: antes ? antes.escrito : {}, buscar: function (t) { v.texto = t; v.filtro = ''; } };
       return v;
     }
-    ctx.releer = refrescar;
     function refrescar() {
       costos = vistaCostos(costos);
-      ctx.root.classList.add('eqp-espera');
-      return traer().then(function () { ctx.root.classList.remove('eqp-espera'); titulos(); tabs.ver(tabs.actual(), true); }, function (e) { ctx.root.classList.remove('eqp-espera'); ctx.avisar('error', e.message); });
+      return conEspera(ctx, function () { return traer().then(function () { titulos(); tabs.ver(tabs.actual(), true); }); });
+    }
+    /** Lo de ahora en su sitio: no se mueve el cursor de donde está escribiendo. */
+    function alDia() {
+      if (tabs.actual() !== 'sincosto') costos = vistaCostos(costos);
+      return conEspera(ctx, function () { return traer().then(function () { titulos(); return repintar(); }); });
     }
     function decir(tipo, texto) { U.vaciar(msg).appendChild(U.aviso(tipo, texto)); msg.scrollIntoView({ block: 'nearest' }); }
     /** `d`: el producto que quedó. Si con lo buscado no se vería, se busca por su nombre: así se comprueba cómo quedó. */
@@ -859,7 +887,7 @@
 
     // --- lista ---
     function pintarProductos(cont) {
-      var chips = h('div'), zona = h('section', { class: 'card tabla eqp-prods' }), rep = repetidos().length;
+      var chips = h('div'), zona = h('section', { class: 'card tabla eqp-prods' }), cuantos = h('span'), llamado = h('div', { class: 'aviso adv eqp-llamado' }, cuantos, boton('Revisar', function () { tabs.ver('repetidos'); }, 'btn-peq', 'revisar'));
       var bus = UI.buscador('Buscar por modelo, capacidad o color', function (t) { st.texto = t; st.ver = POR_TANDA; pintar(); });
       bus.input.value = st.texto;
       function pintar() {
@@ -882,11 +910,16 @@
         ], fil.slice(0, st.ver), { clic: ver, vacio: todos.length ? 'Ningún producto coincide. Cambie la búsqueda o la categoría.' : 'Todavía no hay productos. Se crean solos al recibir equipos, o con "Producto nuevo".' }));
         if (fil.length > st.ver) zona.appendChild(verMas(fil.length - st.ver, function () { st.ver += POR_TANDA; pintar(); }));
       }
-      if (rep) cont.appendChild(h('div', { class: 'aviso adv eqp-llamado' }, h('span', null, rep === 1 ? 'Hay un producto que parece escrito de dos formas.' : 'Hay ' + U.entero(rep) + ' productos que parecen escritos de varias formas.'), boton('Revisar', function () { tabs.ver('repetidos'); }, 'btn-peq', 'revisar')));
+      cont.appendChild(llamado);
       cont.appendChild(h('section', { class: 'card pila' }, h('div', { class: 'eqp-buscar' }, bus.nodo, boton('Producto nuevo', function () { formProducto(ctx, null).then(function (d) { if (d) guardado('Listo: se creó ' + d.producto + '.', d); }); }, 'btn-pri', 'nuevo')), chips));
       cont.appendChild(msg);
       cont.appendChild(zona);
-      pintar();
+      repintar = function () {
+        var rep = repetidos().length;
+        cuantos.textContent = rep === 1 ? 'Hay un producto que parece escrito de dos formas.' : 'Hay ' + U.entero(rep) + ' productos que parecen escritos de varias formas.';
+        mostrar(llamado, rep); pintar();
+      };
+      repintar();
     }
     function corregir(p, alTerminar) { return formProducto(ctx, p).then(function (d) { if (!d) return; if (alTerminar) alTerminar(); guardado('Listo: quedó como ' + d.producto + '.', d); }); }
     function ver(p) {
@@ -931,29 +964,29 @@
     // --- repetidos ---
     function pintarRepetidos(cont) {
       var l = repetidos(), no = descartados.leer(), ocultos = buscarRepetidos(todos).length - l.length;
+      repintar = function () { tabs.ver('repetidos', true); };
       cont.appendChild(msg);
       if (!l.length) cont.appendChild(h('section', { class: 'card vacio' }, 'No se ven productos repetidos. Si encuentra dos que son el mismo, ábralo en la lista y toque "Unir con otro".'));
       else cont.appendChild(h('p', { class: 'nota' }, 'Estos nombres se parecen tanto que pueden ser el mismo producto. Elija cuál está bien escrito y los demás se unen con ese.'));
       var rejilla = cont.appendChild(h('div', { class: 'eqp-repetidos' }));
       l.forEach(function (g) {
-        var queda = g[0].id, van = {}, filas = h('div', { class: 'eqp-iguales', role: 'radiogroup', 'aria-label': 'Nombre correcto' }), nombre = 'eqp-queda-' + g[0].id;
-        g.forEach(function (p) { van[p.id] = true; });
+        var k = descartados.clave(g), el = elegidos[k] || { queda: g[0].id, no: {} }, filas = h('div', { class: 'eqp-iguales', role: 'radiogroup', 'aria-label': 'Nombre correcto' }), nombre = 'eqp-queda-' + g[0].id; // no: los que no se unen
         function pintar() {
           U.vaciar(filas);
           g.forEach(function (p) {
-            var r = h('input', { type: 'radio', name: nombre, checked: p.id === queda });
-            r.addEventListener('change', function () { queda = p.id; van[p.id] = true; pintar(); });
-            filas.appendChild(h('div', { class: 'eqp-igual' + (p.id === queda ? ' queda' : '') }, h('label', { class: 'check' }, r, dos(p.producto, tieneTxt(p))),
-              p.id === queda ? U.sem('verde', 'Este queda') : g.length > 2 ? UI.casilla('Unir', van[p.id], function (si) { van[p.id] = si; }).nodo : h('small', null, 'Se une')));
+            var r = h('input', { type: 'radio', name: nombre, checked: p.id === el.queda });
+            r.addEventListener('change', function () { elegidos[k] = el; el.queda = p.id; el.no[p.id] = false; pintar(); });
+            filas.appendChild(h('div', { class: 'eqp-igual' + (p.id === el.queda ? ' queda' : '') }, h('label', { class: 'check' }, r, dos(p.producto, tieneTxt(p))),
+              p.id === el.queda ? U.sem('verde', 'Este queda') : g.length > 2 ? UI.casilla('Unir', !el.no[p.id], function (si) { elegidos[k] = el; el.no[p.id] = !si; }).nodo : h('small', null, 'Se une')));
           });
         }
         pintar();
         var b = UI.botonGuardar('Unir en uno', { accion: 'unirProductos', datos: function () {
-          var reps = g.filter(function (p) { return p.id !== queda && van[p.id]; }).map(function (p) { return p.id; });
+          var reps = g.filter(function (p) { return p.id !== el.queda && !el.no[p.id]; }).map(function (p) { return p.id; });
           UI.falta(!reps.length, 'Marque al menos uno para unir.');
-          return { id: queda, repetidos: reps };
+          return { id: el.queda, repetidos: reps };
         }, alGuardar: function (d) { guardado('Listo: todo quedó en ' + d.producto + '.'); } });
-        rejilla.appendChild(h('section', { class: 'card pila', 'data-repetido': g[0].producto }, filas, b.mensajes, h('div', { class: 'acciones' }, b, boton('No son el mismo', function () { descartados.guardar(no.concat([descartados.clave(g)])); titulos(); tabs.ver('repetidos', true); }, '', 'distintos'))));
+        rejilla.appendChild(h('section', { class: 'card pila', 'data-repetido': g[0].producto }, filas, b.mensajes, h('div', { class: 'acciones' }, b, boton('No son el mismo', function () { descartados.guardar(no.concat([k])); titulos(); tabs.ver('repetidos', true); }, '', 'distintos'))));
       });
       if (ocultos) cont.appendChild(h('div', null, boton('Mostrar los que dijo que no son el mismo (' + ocultos + ')', function () { descartados.guardar([]); titulos(); tabs.ver('repetidos', true); }, 'btn-peq')));
     }
@@ -961,12 +994,10 @@
     // --- equipos sin costo ---
     function pintarSinCosto(cont) {
       cont.appendChild(msg);
-      var zona = cont.appendChild(h('div', { class: 'pila eqp-grupos' }));
-      if (costos.nodo) { zona.appendChild(costos.nodo); return; } // al volver a la pestaña sigue lo que ya se había escrito
-      zona.appendChild(h('div', { class: 'card vacio' }, 'Cargando…'));
-      var esta = costos;
-      (function pedir() { UI.leer('listarSinCosto', {}).then(function (l) {
+      var zona = cont.appendChild(h('div', { class: 'pila eqp-grupos' })), esta = costos;
+      repintar = function pedir() { return UI.leer('listarSinCosto').then(function (l) {
         if (costos !== esta || !zona.isConnected) return; // mientras llegaba se cambió de pestaña o se volvió a pedir
+        if (esta.poner && l.length) { esta.poner(l); return; }
         esta.nodo = h('div', { class: 'pila eqp-grupos' });
         armarSinCosto(ctx, l, esta, function (d) {
           var txt = d.guardados ? 'Listo: ' + (d.guardados === 1 ? 'un equipo quedó' : equiposTxt(d.guardados) + ' quedaron') + ' con su costo.' + (d.vendidos ? ' ' + (d.vendidos === 1 ? 'Uno ya estaba vendido' : U.entero(d.vendidos) + ' ya estaban vendidos') + ': la ganancia de su factura quedó actualizada.' : '') : '';
@@ -975,7 +1006,10 @@
           return refrescar();
         }, function (e) { ficha(ctx, e, { alCambiar: refrescar }); });
         U.vaciar(zona).appendChild(esta.nodo);
-      }, function (e) { noLlego(zona, e, pedir); }); })();
+      }, function (e) { if (esta.nodo) ctx.avisar('error', e.message); else noLlego(zona, e, pedir); }); };
+      if (costos.nodo) { zona.appendChild(costos.nodo); return; } // al volver a la pestaña sigue lo que ya se había escrito
+      zona.appendChild(h('div', { class: 'card vacio' }, 'Cargando…'));
+      espera = repintar();
     }
 
     return traer().then(function () {
@@ -987,31 +1021,50 @@
       root.appendChild(tabs.nodo);
       titulos();
       if (tabs.actual() === 'productos') tabs.ver('productos', true); // la primera vez aún no existía `tabs` para sus botones
+      ctx.releer = alDia;
+      return espera;
     }, function (e) { P.fallo(ctx, e); });
   };
 
   /**
    * Costos que faltan, agrupados por producto. Lo escrito vive en vista.escrito y no en las tarjetas: no se pierde al buscar,
    * al abrir una ficha ni al volver a pedir la lista; se olvida al guardarlo.
-   * vista: {nodo, texto, filtro, escrito: {producto_id: {moneda, costo, tasa, uno: {equipo_id: costo}}}, buscar(t)}; alGuardar(respuesta); verFicha(equipo)
+   * vista: {nodo, texto, filtro, escrito: {producto_id: {moneda, costo, tasa, uno: {equipo_id: costo}, equipos}}, buscar(t), poner(lista)}; alGuardar(respuesta); verFicha(equipo)
    */
   function armarSinCosto(ctx, lista, vista, alGuardar, verFicha) {
-    var porId = {}, grupos = [], ver = POR_TANDA, chips = h('div'), zona = h('div', { class: 'pila' }), resumen = h('span'), msg = h('div', { class: 'mensajes' });
+    var grupos = [], falta = {}, ver = POR_TANDA, chips = h('div'), zona = h('div', { class: 'pila' }), resumen = h('span'), msg = h('div', { class: 'mensajes' }); // falta: {equipo_id: producto_id} de los que siguen pendientes en lo último que se leyó
+    vista.poner = null;
     if (!lista.length) { vista.nodo.appendChild(h('section', { class: 'card vacio' }, 'Todos los equipos tienen su costo. No hay nada pendiente.')); return; }
-    lista.forEach(function (e) {
-      var k = e.producto_id, g = porId[k];
-      if (!g) {
-        g = porId[k] = { producto: e.producto, familia: [e.categoria, UI.norm(e.modelo), UI.norm(e.capacidad)].join('|'), equipos: [], nodo: null, dato: vista.escrito[k] = vista.escrito[k] || { moneda: 'COP', costo: null, tasa: null, uno: {} } };
-        grupos.push(g);
-      }
-      g.equipos.push(e);
-    });
-    grupos.forEach(function (g) { var d = g.dato, u = d.uno[g.equipos[0].id]; if (g.equipos.length === 1 && u) { d.costo = u; d.uno = {}; } }); // quedó uno solo: ya no hay "costos distintos"
+    /** Los productos de la lista. El que sigue igual conserva su tarjeta. */
+    function agrupar() {
+      var porId = {}, antes = {}, cursor = document.activeElement;
+      grupos.forEach(function (g) { antes[g.id] = g; });
+      grupos = []; falta = {};
+      lista.forEach(function (e) {
+        var k = falta[e.id] = e.producto_id, g = porId[k];
+        if (!g) {
+          g = porId[k] = { id: k, producto: e.producto, familia: [e.categoria, UI.norm(e.modelo), UI.norm(e.capacidad)].join('|'), equipos: [], nodo: null, dato: vista.escrito[k] = vista.escrito[k] || { moneda: 'COP', costo: null, tasa: null, uno: {} } };
+          grupos.push(g);
+        }
+        g.equipos.push(e);
+      });
+      grupos.forEach(function (g) { // lo que ya escribió es de los equipos que veía: ahí no entra el que acaba de llegar (sale al guardar, pendiente) y se va el que ya tiene su costo, puesto en su ficha o en otro aparato
+        var x = antes[g.id], d = g.dato, quedan = (d.equipos || []).filter(function (e) { return pendiente(g, e); });
+        if (!quedan.length) { d.costo = null; d.uno = {}; } // no queda ninguno de esos: lo escrito no es para los que llegaron
+        else if (x && x.nodo && x.nodo.contains(cursor) && cursor.tagName === 'INPUT') g.equipos = d.equipos; // el número puede ir por la mitad: la tarjeta no se vuelve a armar, y al que ya tiene costo no se le cuenta
+        else if (escrito(g)) g.equipos = quedan;
+        d.equipos = g.equipos;
+      });
+      grupos.forEach(function (g) { var d = g.dato, u = d.uno[g.equipos[0].id]; if (g.equipos.length === 1 && u) { d.costo = u; d.uno = {}; } }); // quedó uno solo: ya no hay "costos distintos"
+      grupos = grupos.map(function (g) { var x = antes[g.id]; return x && JSON.stringify(x.equipos) === JSON.stringify(g.equipos) ? x : g; });
+    }
+    agrupar();
 
     function vendido(e) { return e.estado === 'vendido'; }
     function enUsdt(g) { return g.dato.moneda === 'USDT'; }
-    /** Costo escrito de un equipo: el suyo o, si no tiene, el de todo el grupo. null = nada escrito. */
-    function valorDe(g, e) { var u = g.dato.uno[e.id]; return u === undefined || u === null ? g.dato.costo : u; }
+    function pendiente(g, e) { return falta[e.id] === g.id; }
+    /** Costo escrito de un equipo: el suyo o, si no tiene, el de todo el grupo. null = nada escrito, o ya no le falta. */
+    function valorDe(g, e) { var u = g.dato.uno[e.id]; return !pendiente(g, e) ? null : u === undefined || u === null ? g.dato.costo : u; }
     function escrito(g) { return g.equipos.some(function (e) { return valorDe(g, e) !== null; }); }
     /** Otros colores del mismo modelo que todavía no tienen nada escrito. */
     function hermanos(g) { return grupos.filter(function (x) { return x !== g && x.familia === g.familia && !escrito(x); }); }
@@ -1034,7 +1087,7 @@
     }
 
     function tarjetaCosto(g) {
-      var d = g.dato, n = g.equipos.length, uno = {}, nv = g.equipos.filter(vendido).length;
+      var d = g.dato, n = g.equipos.length, uno = {}, cuantos = h('small');
       var costo = UI.campoDinero(n > 1 ? 'Costo de cada uno' : 'Costo', { moneda: d.moneda, valor: d.costo, alCambiar: function (v) { d.costo = v; cambio(); } });
       var tasa = UI.campoDinero('Tasa a la que se compró', { decimales: 2, valor: d.tasa, alCambiar: function (v) { d.tasa = v; cambio(); } });
       costo.input.setAttribute('aria-label', 'Costo de ' + g.producto);
@@ -1064,14 +1117,15 @@
       function cambio() { grupos.forEach(function (x) { if (x.nodo && x.familia === g.familia) x.refrescar(); }); contar(); }
       g.escribir = escribir;
       g.refrescar = function () {
-        var l = d.costo ? hermanos(g) : [];
+        var l = d.costo ? hermanos(g) : [], hay = g.equipos.filter(function (e) { return pendiente(g, e); }), nv = hay.filter(vendido).length;
+        cuantos.textContent = equiposTxt(hay.length) + (!nv ? '' : nv === hay.length ? (nv === 1 ? ', ya vendido' : ', ya vendidos') : ', ' + son(nv, 'ya vendido', 'ya vendidos'));
         mostrar(tasa.nodo, enUsdt(g));
         costo.nota(enUsdt(g) && d.costo && d.tasa ? '= ' + U.cop(d.costo * d.tasa) : '');
         mostrar(otros, l.length);
         otros.textContent = 'Poner este costo también en ' + (l.length === 1 ? l[0].producto : l.length + ' colores más');
       };
       if (g.equipos.some(function (e) { return d.uno[e.id]; })) { abrirDetalle(); detalle.open = true; }
-      g.nodo = h('section', { class: 'card eqp-grupo', 'data-grupo': g.producto }, h('div', { class: 'eqp-grupo-tit' }, h('b', null, g.producto), h('small', null, equiposTxt(n) + (!nv ? '' : nv === n ? (n === 1 ? ', ya vendido' : ', ya vendidos') : ', ' + son(nv, 'ya vendido', 'ya vendidos')))),
+      g.nodo = h('section', { class: 'card eqp-grupo', 'data-grupo': g.producto }, h('div', { class: 'eqp-grupo-tit' }, h('b', null, g.producto), cuantos),
         h('div', { class: 'eqp-grupo-costo' }, seg.nodo, costo.nodo, tasa.nodo), otros, detalle);
       g.refrescar();
       return g.nodo;
@@ -1089,7 +1143,13 @@
     var bus = UI.buscador('Buscar por modelo, color, IMEI o cliente', function (t) { vista.texto = t; ver = POR_TANDA; pintar(); });
     bus.input.value = vista.texto;
     vista.buscar = function (t) { vista.texto = bus.input.value = t; vista.filtro = ''; ver = POR_TANDA; pintar(); };
+    vista.poner = function (l) {
+      lista = l; agrupar();
+      grupos.forEach(function (g) { if (g.nodo) g.refrescar(); });
+      pintar();
+    };
     function pintar() {
+      tit.querySelector('h2').textContent = equiposTxt(lista.length) + ' sin costo';
       var cats = {}, nv = lista.filter(vendido).length, pasa = function (e) { return !vista.filtro || (vista.filtro === '__vendidos' ? vendido(e) : e.categoria === vista.filtro); };
       if (!lista.some(pasa)) vista.filtro = '';
       lista.forEach(function (e) { cats[e.categoria] = (cats[e.categoria] || 0) + 1; });
@@ -1103,9 +1163,10 @@
       if (fil.length > ver) zona.appendChild(verMas(fil.length - ver, function () { ver += POR_TANDA; pintar(); }));
       contar();
     }
-    vista.nodo.appendChild(h('section', { class: 'card pila' }, P.titulo(equiposTxt(lista.length) + ' sin costo', 'equipos_sin_costo', function () {
+    var tit = P.titulo('', 'equipos_sin_costo', function () {
       return [{ nombre: 'Sin costo', encabezados: ['Producto', 'IMEI / serie', 'Estado', 'Ubicación', 'Ingreso', 'Factura', 'Cliente'], filas: lista.map(function (e) { return [e.producto, String(e.imei), U.estadoTxt(e.estado), e.bodega, e.fecha_ingreso || '', e.venta_numero, e.venta_cliente]; }) }];
-    }), h('p', { class: 'nota' }, 'Mientras falte el costo no se sabe la ganancia ni el precio mínimo. Escriba lo que le costó cada equipo, con el transporte incluido.'), bus.nodo, chips));
+    });
+    vista.nodo.appendChild(h('section', { class: 'card pila' }, tit, h('p', { class: 'nota' }, 'Mientras falte el costo no se sabe la ganancia ni el precio mínimo. Escriba lo que le costó cada equipo, con el transporte incluido.'), bus.nodo, chips));
     vista.nodo.appendChild(zona);
     vista.nodo.appendChild(h('div', { class: 'eqp-pie' }, msg, UI.barraTotal(resumen, guardar)));
     pintar();

@@ -67,7 +67,7 @@
     }
     var sinInfo = false, vencida = 0; // días que lleva vencida la factura más atrasada
     function consultarDeuda(t) {
-      UI.leer('listarVentas', { cliente_id: t.id, estado: 'abierta' }).then(function (r) {
+      return UI.leer('listarVentas', { cliente_id: t.id, estado: 'abierta' }).then(function (r) {
         if (!vivo || st.cliente !== t) return;
         st.info = r.cliente || null; sinInfo = !st.info; vencida = UI.atraso(r.ventas || []);
         pintarCliente(); calcularVence(); refrescar();
@@ -100,6 +100,7 @@
         if (selector) { selector.equipos(inventario); return; }
         selector = UI.selectorEquipos({
           equipos: inventario, filtro: sePuedeVender, porTanda: 10, elegido: function (e) { return !!lineaDe(e.id); },
+          alDia: traerInventario,
           detalle: function (e) { var d = e.fecha_ingreso ? entre(e.fecha_ingreso, U.hoyISO()) : 0; return d > 30 ? 'lleva ' + d + ' días' : ''; },
           alAgregar: function (e) { agregar([e]); cambio(); }, alQuitar: function (e) { quitar(e.id); cambio(); }
         });
@@ -115,15 +116,18 @@
         throw e;
       });
     }
-    /** datos: {id: {precio, aMano, margen}} cuando vienen de un borrador. */
-    function agregar(equipos, datos) {
+    /** datos: {id: {precio, aMano, margen}} cuando vienen de un borrador. alFinal: sin volver a dibujar las líneas que ya están, porque puede estar escribiendo en una. */
+    function agregar(equipos, datos, alFinal) {
       var nuevas = equipos.filter(function (e) { return !lineaDe(e.id); }).map(function (e) {
         var d = (datos && datos[e.id]) || {};
         return { eq: e, cot: null, sinCotizar: false, precio: d.precio || null, aMano: !!d.aMano, margen: d.margen || null, de: st.cliente ? st.cliente.id : '' }; // de: para qué cliente es ese precio
       });
       if (!nuevas.length) return;
       st.lineas = st.lineas.concat(nuevas);
-      pintarLineas();
+      if (alFinal && st.lineas.length > nuevas.length) {
+        nuevas.forEach(function (l) { zonaLineas.appendChild(h('div', { class: 'vta-grupo' }, crearLinea(l))); });
+        tituloLineas.textContent = 'Lo que lleva · ' + equiposTxt(st.lineas.length);
+      } else pintarLineas();
       pedirPrecios(nuevas);
     }
     function quitar(id) { st.lineas = st.lineas.filter(function (l) { return l.eq.id !== id; }); pintarLineas(); }
@@ -131,7 +135,7 @@
     // ---------- precios sugeridos: los agregados seguidos van en una sola consulta
     var pendientes = {}, espera = null;
     function pedirPrecios(lineas) {
-      lineas.forEach(function (l) { pendientes[l.eq.id] = true; l.sinCotizar = false; l.cotizando = true; refrescarLinea(l); });
+      lineas.forEach(function (l) { pendientes[l.eq.id] = true; l.sinCotizar = false; l.cotizando = true; refrescarLinea(l, escribiendo(l)); });
       clearTimeout(espera);
       espera = setTimeout(cotizar, 300);
     }
@@ -150,7 +154,7 @@
           if (!l.aMano) l.precio = sugerido(l);
         });
         pintarMargen();
-        if (unidadMargen() !== st.unidad) pintarLineas(); else st.lineas.forEach(function (l) { refrescarLinea(l); }); // cada línea, en % o en pesos como el margen del cliente
+        if (unidadMargen() !== st.unidad) pintarLineas(); else st.lineas.forEach(function (l) { refrescarLinea(l, escribiendo(l)); }); // cada línea, en % o en pesos como el margen del cliente
         guardar.yaLlego('Ya llegaron los precios. Revíselos y toque "Guardar venta".'); refrescar();
         guardarBorrador();
       }, function (e) {
@@ -160,7 +164,7 @@
           if (!l) return;
           // El precio que calculó la app para el cliente anterior no se queda como si fuera el de este. El escrito a mano, o con un margen escrito, sí.
           if (l.de !== para && !l.aMano && !l.margen && !(st.margen && costoRef(l) !== null)) l.precio = l.cot = null;
-          l.sinCotizar = e.message; l.cotizando = false; refrescarLinea(l);
+          l.sinCotizar = e.message; l.cotizando = false; refrescarLinea(l, escribiendo(l));
         });
         pintarMargen(); guardar.yaLlego('No llegaron los precios. En cada equipo puede escribirlo o volver a pedirlo.'); refrescar(); guardarBorrador();
       });
@@ -252,6 +256,11 @@
         h('div', { class: 'vta-linea-campos' }, l.ui.precio.nodo, l.ui.margen ? l.ui.margen.nodo : null), l.ui.texto, l.ui.avisos);
       refrescarLinea(l);
       return nodo;
+    }
+    /** El campo de la línea en el que la persona ya escribió y todavía está: lo que llega en ese momento no se lo toca. */
+    function escribiendo(l) {
+      var en = document.activeElement, u = l.ui || {};
+      return l.aMano && u.precio && en === u.precio.input ? 'precio' : l.margen && u.margen && en === u.margen.input ? 'margen' : '';
     }
     /** Vuelve a escribir los números de una línea. `desde` = el campo que se está escribiendo, para no tocarlo. */
     function refrescarLinea(l, desde) {
@@ -366,15 +375,32 @@
     var barTotal = h('div', { class: 'total' }), barDet = h('div', { class: 'vta-barra-det' }), msg = h('div', { class: 'mensajes vta-msg' });
     var guardar = UI.botonGuardar('Guardar venta', { accion: 'crearVenta', clase: 'btn-pri btn-grande', msg: msg, datos: datos, alFallar: noSePudo, alGuardar: function (v, repetida) {
       vivo = false; clearTimeout(espera); // unos precios que lleguen tarde no deben volver a armar el borrador de una venta ya guardada
-      if (!oferta) U.store.del(BORRADOR); // con la oferta a la vista, lo guardado es otra venta: la que quedó a medias
+      var b = U.store.get(BORRADOR);
+      if (!oferta && b && b.de === esta) U.store.del(BORRADOR); // con la oferta a la vista, o si mientras se guardaba salió y empezó otra, lo guardado es de otra venta
       listo(v, repetida);
     } });
     guardar.setAttribute('data-guardar-venta', '1');
-    ctx.releer = function () { /* la venta que está armando no se vuelve a pintar porque no se pudo crear el cliente */ };
+    /** Llegó lo de ahora: el inventario, los clientes y lo que debe el elegido. Lo que está armando no se toca; el equipo que ya no se pueda vender queda marcado. */
+    ctx.ponerAlDia = function () {
+      if (!vivo) return Promise.resolve(); // ya la guardó
+      return Promise.all([traerInventario().then(function () {
+        st.lineas.forEach(function (l) {
+          var e = inventario.filter(function (x) { return x.id === l.eq.id; })[0], margen = l.ui.margen;
+          l.fuera = !e || !sePuedeVender(e);
+          if (e) { l.eq = e; zonaLineas.querySelector('[data-linea="' + e.id + '"] small').textContent = [senas(e), e.bodega].filter(Boolean).join(' · '); }
+          l.ui.margen = null; refrescarLinea(l, 'precio'); l.ui.margen = margen; // solo sus avisos: el precio y el margen quedan como los escribió
+        });
+        losDelEnlace(true);
+      }), campoCliente.traer().then(function (l) {
+        yaHayClientes();
+        if (st.cliente) l.forEach(function (t, i) { if (t.id === st.cliente.id) l[i] = Object.assign(st.cliente, t); }); // su ficha (teléfono, plazo…), que sigue siendo la misma de la lista
+        aQuien();
+        if (!campoCliente.input.value) elDelEnlace();
+      }), st.cliente && consultarDeuda(st.cliente)]);
+    };
     /** Si el servidor no deja guardar (otra persona vendió el equipo hace un segundo), se vuelve a leer el inventario y se marca cuál fue. */
     function noSePudo(e) {
       if (e.code === 'RED' || e.code === 'AUTH') return; // no se sabe si quedó: si quedó, esos equipos ya figuran vendidos, pero en esta misma venta
-      UI.olvidar();
       traerInventario().then(function () {
         st.lineas.forEach(function (l) { var e = inventario.filter(function (x) { return x.id === l.eq.id; })[0]; l.fuera = !e || !sePuedeVender(e); refrescarLinea(l); });
       }, function () { /* sin señal: el mensaje del servidor ya dice qué pasó */ });
@@ -443,14 +469,14 @@
     }
 
     // ---------- borrador: si sale con la venta a medias, no se pierde
-    var oferta = null, retomando = false;
+    var oferta = null, retomando = false, esta = API.nuevaOp(); // esta: la marca de esta venta en su borrador
     function guardarBorrador() {
       if (oferta || retomando) return; // lo guardado sigue siendo la venta anterior, hasta que decida qué hacer con ella o termine de armarse
       if (!st.cliente && !st.lineas.length) { U.store.del(BORRADOR); return; }
       var solo = st.tipo === 'contado' && !st.pagoAMano; // el valor es todo el total y se pone solo: se guarda nada más con qué paga
       var pago = !pagos || (st.tipo !== 'contado' && !casAbono.valor()) ? [] : pagos.escrito().map(function (p) { return solo ? { medio_id: p.medio_id, tasa: p.tasa } : p; });
       U.store.set(BORRADOR, {
-        usuario: ctx.usuario.email, cuando: U.ahoraISO(), cliente_id: st.cliente ? st.cliente.id : '', cliente: st.cliente ? st.cliente.nombre : '', fecha: campoFecha.valor(), tipo: st.tipo,
+        de: esta, usuario: ctx.usuario.email, cuando: U.ahoraISO(), cliente_id: st.cliente ? st.cliente.id : '', cliente: st.cliente ? st.cliente.nombre : '', fecha: campoFecha.valor(), tipo: st.tipo,
         vence: st.venceAMano ? campoVence.valor() : '', observacion: campoObs.valor(), recibe: campoRecibe.valor(), margen: st.margen, guardar_margen: casMargen.valor(), pagos: pago, pago_a_mano: st.pagoAMano, usar_a_favor: casFavor.valor(), sin_soporte: !soporte.valor(),
         lineas: st.lineas.map(function (l) { return { id: l.eq.id, precio: l.cotizando && !l.aMano ? null : l.precio, aMano: l.aMano, margen: l.margen }; }) // el que se está calculando puede ser todavía el de otro cliente
       });
@@ -466,7 +492,7 @@
       root.insertBefore(oferta, root.firstChild);
     }
     function retomar(b) {
-      retomando = true;
+      retomando = true; esta = b.de || esta;
       campoFecha.poner(b.fecha || U.hoyISO()); campoObs.poner(b.observacion); campoRecibe.poner(b.recibe); soporte.poner(!b.sin_soporte);
       st.margen = admin ? b.margen : null; st.margenTocado = !!st.margen;
       if (st.margen && margenUI) margenUI.poner(st.margen.tipo, st.margen.valor);
@@ -476,7 +502,7 @@
       var clientes = campoCliente.listo.then(null, function () { return UI.terceros('cliente').then(function (l) { campoCliente.items(l); }); });
       Promise.all([clientes, inventarioListo.then(null, function () { return selector || traerInventario(); })]).then(function () {
         if (!vivo) return;
-        st.lineas = []; // si llegó con otros equipos (desde Precio sugerido o la ficha del cliente), no se mezclan con los de esa venta
+        st.lineas = []; ctx.params = {}; // si llegó con otros equipos (desde Precio sugerido o la ficha del cliente), no se mezclan con los de esa venta
         campoCliente.poner(b.cliente_id);
         ponerCliente(campoCliente.item());
         casMargen.poner(b.guardar_margen);
@@ -549,20 +575,24 @@
     if (ancha.addEventListener) { ancha.addEventListener('change', ubicarSoporte); ctx.alSalir(function () { ancha.removeEventListener('change', ubicarSoporte); }); }
     pintarLineas(); calcularVence(); refrescar();
     ofrecerBorrador();
-    var inventarioListo = traerInventario();
-    inventarioListo.then(function () {
+    var inventarioListo = traerInventario(), puestos = {}; // puestos: lo del enlace que ya se puso; si la persona lo quita, no vuelve
+    inventarioListo.then(function () { losDelEnlace(); }, function () { /* ya se mostró el error */ });
+    /** deNuevo: con la lista de ahora se buscan los que no salían en la de antes, como uno que otra persona acaba de recibir. */
+    function losDelEnlace(deNuevo) {
       // precios (opcional, en el mismo orden): los que ya se le dijeron al cliente en Precio sugerido. Llegan como escritos a mano.
       var precios = String(ctx.params.precios || '').split(','), dichos = {};
-      var ids = String(ctx.params.equipos || '').split(',').map(function (x, i) { var id = x.trim(), p = Number(precios[i]); if (id && p > 0) dichos[id] = { precio: Math.round(p), aMano: true }; return id; }).filter(Boolean);
+      var ids = String(ctx.params.equipos || '').split(',').map(function (x, i) { var id = x.trim(), p = Number(precios[i]); if (id && p > 0) dichos[id] = { precio: Math.round(p), aMano: true }; return id; }).filter(function (id) { return id && !puestos[id]; });
       if (!vivo || !ids.length) return;
       var hay = ids.map(function (id) { return inventario.filter(function (e) { return e.id === id && sePuedeVender(e); })[0]; }).filter(Boolean);
-      agregar(hay, dichos); selector.refrescar(); refrescar();
+      if (deNuevo) { if (!hay.length) return; ctx.limpiarAvisos(); }
+      hay.forEach(function (e) { puestos[e.id] = true; });
+      agregar(hay, dichos, deNuevo); selector.refrescar(); refrescar();
       if (hay.length < ids.length) ctx.avisar('adv', hay.length ? cuantos(ids.length - hay.length, 'de esos equipos no se puede vender: ya se vendió o está en consignación.', 'de esos equipos no se pueden vender: ya se vendieron o están en consignación.') : 'Esos equipos no se pueden vender: ya se vendieron o están en consignación.');
-    }, function () { /* ya se mostró el error */ });
+    }
     function elDelEnlace() {
-      if (!vivo || !ctx.params.cliente || st.cliente) return;
+      if (!vivo || !ctx.params.cliente || st.cliente || puestos.cliente) return;
       campoCliente.poner(ctx.params.cliente);
-      if (campoCliente.item()) { ponerCliente(campoCliente.item()); refrescar(); }
+      if (campoCliente.item()) { puestos.cliente = true; ponerCliente(campoCliente.item()); refrescar(); }
     }
     campoCliente.listo.then(elDelEnlace, function (e) { if (vivo) { sinClientes = true; ctx.avisar('error', 'No se pudo traer la lista de clientes: ' + e.message); } });
     // Los medios de pago, la tasa y lo que hace el PDF se van trayendo después, para que "Contado" y la remisión abran de una vez.
@@ -607,6 +637,7 @@
       }, function (e) {
         if (mio !== turno) return;
         zona.classList.remove('vta-espera');
+        st.datos = null; U.vaciar(kpis); U.vaciar(chips); // los totales de antes de guardar no se quedan a la vista
         U.vaciar(zona).appendChild(h('div', { class: 'pila', style: 'padding:10px' }, U.aviso('error', e.message), h('div', null, h('button', { type: 'button', class: 'btn', onClick: cargar }, 'Intentar de nuevo'))));
       });
     }
@@ -716,7 +747,7 @@
   /** Abre una factura en una ventana. o: {alCambiar()} se llama cuando algo cambió (abono, corrección, soporte, devolución o anulación). */
   function abrir(ctx, id, o) {
     o = o || {};
-    var m = U.modal('Factura'), tit = m.dlg.querySelector('.dlg-cab h2'), msg = h('div', { class: 'mensajes vta-msg' });
+    var m = U.modal('Factura', { propia: true }), tit = m.dlg.querySelector('.dlg-cab h2'), msg = h('div', { class: 'mensajes vta-msg' });
     m.dlg.classList.add('vta-ficha'); m.dlg.setAttribute('data-factura', id);
     function cargar() {
       if (!m.cuerpo.firstChild) m.cuerpo.appendChild(h('div', { class: 'vacio' }, 'Cargando…'));

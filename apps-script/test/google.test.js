@@ -744,6 +744,23 @@ test('se perdió la respuesta, se guardó otra cosa y después se repite lo mism
   assert.equal(peajes().filter((m) => m.anulado !== true).length, 1);
 });
 
+test('un abono quedó sin que se supiera y, al corregirlo en la misma ventana, se venció la sesión: del primero se sigue sin saber', async () => {
+  const env = base(), c = celular(env), entrar = () => c.API.guardarSesion({ session: env.admin, email: 'admin@ejemplo.com', rol: 'admin' });
+  entrar(); await c.API.llamar('ping'); env.ok('crearVenta', venta('EQ-000001', 2500000));
+  const ventana = () => { const o = { op: c.API.nuevaOp() }; return (monto) => c.API.llamar('registrarAbono', { cliente_id: 'TE-000001', monto, medio_id: env.cuenta('Bancolombia') }, o); }; // cada ventana conserva su clave
+  const una = ventana(), van = () => env.filas('abonos').map((x) => x.monto_cop);
+  c.red = (q, entregar) => { entregar(); return corte(); };
+  await assert.rejects(una(125000), (e) => e.code === 'RED');
+  c.red = (q, entregar) => entregar(); env.cache.delete('ses_' + env.admin);
+  await assert.rejects(una(126000), (e) => e.code === 'AUTH');
+  env.admin = env.api('login', { idToken: 'tok-admin' }).data.session; entrar();
+  await assert.rejects(ventana()(127000), (e) => e.code === 'CONFIRMAR' && /no se supo si quedó/.test(e.message));
+  await ventana()(125000); // el mismo: el servidor lo reconoce
+  assert.deepEqual(van(), [125000]);
+  await ventana()(127000); // ya se supo que quedó: no se le pregunta más
+  assert.deepEqual(van(), [125000, 127000]);
+});
+
 test('con el servidor de la versión anterior un guardado no se repite solo, y lo que falta se explica', async () => {
   const env = base(), c = celular(env);
   c.red = () => ({ ok: true, data: { email: 'admin@ejemplo.com', rol: 'admin', version: '1.4.0' } });

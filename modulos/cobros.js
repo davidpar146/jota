@@ -62,6 +62,7 @@
         d[previo ? 'id' : 'cliente_id'] = previo ? p.id : cliente.id;
         return d;
       },
+      propia: !previo, // una llamada nueva no usa nada de lo que se ve
       alGuardar: alGuardar // el renglón del cliente cambia ahí mismo: un aviso arriba lo sacaría de donde va en la lista
     });
     if (ctx.alSalir) ctx.alSalir(function () { v.cerrar(); });
@@ -80,7 +81,8 @@
   function historial(ctx, cliente, cobros, alCambiar) {
     if (!cobros || !cobros.length) return null;
     var lista = h('div', { class: 'cobro-lista' }), CORTA = 5;
-    function pintar(todos) {
+    function pintar() {
+      var todos = ctx.todosLosCobros === cliente.id; // si ya los pidió ver, siguen a la vista cuando la pantalla se pone al día
       U.vaciar(lista);
       cobros.slice(0, todos ? cobros.length : CORTA).forEach(function (c) {
         var e = ESTADOS[c.estado] || ESTADOS[''];
@@ -94,9 +96,9 @@
             { texto: 'Anular', id: 'anular-cobro', aria: 'Anular el cobro del ' + corta(c.fecha), clic: function () { anular(ctx, c, alCambiar); } }
           ]) : null));
       });
-      if (!todos && cobros.length > CORTA) lista.appendChild(h('div', { class: 'mas' }, h('button', { type: 'button', class: 'btn', onClick: function () { pintar(true); } }, 'Ver todos (' + cobros.length + ')')));
+      if (!todos && cobros.length > CORTA) lista.appendChild(h('div', { class: 'mas' }, h('button', { type: 'button', class: 'btn', onClick: function () { ctx.todosLosCobros = cliente.id; pintar(); } }, 'Ver todos (' + cobros.length + ')')));
     }
-    pintar(false);
+    pintar();
     return UI.tarjeta('Cobros', h('p', { class: 'nota' }, 'Solo se ve aquí: no sale en el estado de cuenta que se le envía.'), lista);
   }
 

@@ -203,20 +203,36 @@
     P.cargando(ctx.root);
     if (ctx.params.prestamo) vista.id = ctx.params.prestamo;
     if (ctx.params.ver) vista.tab = ctx.params.ver;
-    return UI.leer('getPrestamos').then(function (d) {
-      var pago = ctx.params.pago, suyo = pago && d.prestamos.filter(function (p) { return p.pagos.concat(p.entradas).some(function (x) { return x.id === pago; }); })[0];
-      if (suyo) { vista.id = suyo.id; vista.tab = 'pagos'; } // un movimiento de Bancos o un gasto de intereses llega con el pago, no con el préstamo
-      armar(ctx, d.prestamos.slice(), d.mes_actual, d.hoy);
-    }, function (e) { P.fallo(ctx, e); });
+    return UI.leer('getPrestamos').then(function (d) { armar(ctx, d.prestamos.slice(), d.mes_actual, d.hoy); }, function (e) { P.fallo(ctx, e); });
   };
 
   function armar(ctx, lista, mes, hoy) {
-    var pestanas = null;
+    var pestanas = null, titulo = h('h2', { class: 'plan-de' }), pago = ctx.params.pago;
+    var elegido = null, alDia = null; // el préstamo que se está viendo; alDia(p): corrige su pestaña sin rehacer lo que está armando ahí → true si alcanzó con eso
 
-    function pintar() {
+    ctx.releer = function () {
+      return UI.leer('getPrestamos').then(function (d) {
+        var igual = d.mes_actual === mes;
+        lista = d.prestamos.slice(); mes = d.mes_actual; hoy = d.hoy;
+        if (!verPago()) pintar(igual);
+      });
+    };
+    /** Un movimiento de Bancos o un gasto de intereses llega con el pago, no con el préstamo. Si no estaba en lo de antes, se abre cuando llega lo de ahora. */
+    function verPago() {
+      var suyo = pago && lista.filter(function (p) { return p.pagos.concat(p.entradas).some(function (x) { return x.id === pago; }); })[0];
+      if (!suyo) return false;
+      pago = ''; vista.id = suyo.id; vista.tab = 'pagos';
+      pintar();
+      pestanas.nodo.querySelector('tr.marcada').scrollIntoView({ block: 'center' }); // puede estar varias pantallas más abajo
+      return true;
+    }
+
+    /** enSuSitio: solo se rehace lo de arriba, y la pestaña abierta se corrige. */
+    function pintar(enSuSitio) {
       lista.sort(function (a, b) { return (b.activo - a.activo) || b.saldo_capital - a.saldo_capital || (a.id < b.id ? -1 : 1); });
       var activos = lista.filter(function (p) { return p.activo; }), archivados = lista.filter(function (p) { return !p.activo; });
-      var sel = lista.filter(function (p) { return p.id === vista.id; })[0] || activos[0] || null;
+      var antes = enSuSitio ? elegido : null;
+      var sel = lista.filter(function (p) { return p.id === vista.id; })[0] || activos.filter(function (p) { return antes && p.id === antes.id; })[0] || activos[0] || null;
       function suma(campo) { return U.cop(activos.reduce(function (s, p) { return s + (p[campo] || 0); }, 0)); }
       var raiz = h('div', { class: 'pila plan', style: 'gap:16px' });
       raiz.appendChild(h('div', { class: 'tit-exportar' }, h('h2', null, 'Préstamos'), h('div', { class: 'acciones' },
@@ -232,8 +248,20 @@
         raiz.appendChild(h('div', { class: 'plan-lista' }, activos.map(function (p) { return tarjeta(p, activos.length > 1, p === sel); })));
       }
       if (archivados.length) raiz.appendChild(zonaArchivados(archivados));
-      if (sel) raiz.appendChild(detalle(sel, activos.length > 1 || !sel.activo));
-      U.vaciar(ctx.root).appendChild(raiz);
+      elegido = sel;
+      if (sel && antes && sel.id === antes.id && sel.activo === antes.activo && alDia && alDia(sel)) {
+        var vieja = ctx.root.firstChild, det = vieja.lastChild;
+        while (vieja.firstChild !== det) vieja.removeChild(vieja.firstChild);
+        while (raiz.firstChild) vieja.insertBefore(raiz.firstChild, det);
+      } else {
+        if (sel) raiz.appendChild(detalle(sel));
+        U.vaciar(ctx.root).appendChild(raiz);
+      }
+      if (!sel) return;
+      titulo.textContent = sel.nombre + (sel.activo ? '' : ' (archivado)');
+      titulo.classList.toggle('oculto', activos.length < 2 && sel.activo);
+      var nPagos = sel.pagos.length + sel.entradas.length;
+      pestanas.nodo.querySelector('[data-tab="pagos"]').textContent = 'Pagos' + (nPagos ? ' (' + nPagos + ')' : '');
     }
 
     /** La respuesta de cada guardado ya trae el préstamo al día: se muestra sin volver a consultar. siguiente: [texto, función]. */
@@ -301,22 +329,23 @@
       return caja;
     }
 
-    function detalle(p, conNombre) {
-      var nPagos = p.pagos.length + p.entradas.length, tabs = [
-        { id: 'real', texto: 'Cómo vamos', pintar: function (c) { pintarReal(c, p); } },
-        { id: 'pagos', texto: 'Pagos' + (nPagos ? ' (' + nPagos + ')' : ''), pintar: function (c) { pintarPagos(c, p); } }
+    function detalle(p) {
+      var tabs = [
+        { id: 'real', texto: 'Cómo vamos', pintar: function (c) { alDia = pintarReal(c, elegido); } },
+        { id: 'pagos', texto: 'Pagos', pintar: function (c) { alDia = pintarPagos(c, elegido); } }
       ];
-      if (p.activo) tabs.unshift({ id: 'plan', texto: 'Plan mes a mes', pintar: function (c) { pintarPlan(c, p); } });
+      if (p.activo) tabs.unshift({ id: 'plan', texto: 'Plan mes a mes', pintar: function (c) { alDia = pintarPlan(c, elegido); } });
       pestanas = UI.pestanas(tabs, { actual: vista.tab, alCambiar: function (id) { vista.tab = id; } });
-      return h('div', { class: 'pila', 'data-detalle': p.id }, conNombre ? h('h2', { class: 'plan-de' }, p.nombre + (p.activo ? '' : ' (archivado)')) : null, pestanas.nodo);
+      return h('div', { class: 'pila', 'data-detalle': p.id }, titulo, pestanas.nodo);
     }
 
     // ---------- pestaña: plan mes a mes ----------
     function pintarPlan(cont, p) {
-      if (!p.saldo_capital) { cont.appendChild(h('div', { class: 'card vacio' }, (p.capital ? 'El capital de este préstamo ya se pagó' : 'Este préstamo no tiene dinero registrado') + ': no hay nada que planear.')); return; }
-      var guardados = abonosGuardados(p, mes), antes = guardados.length ? simular(p, mes, guardados) : null, ya = pagadoEn(p, mes, 'capital');
-      var clave = mes + JSON.stringify(guardados), b = borradores[p.id];
-      if (!b || b.clave !== clave) b = borradores[p.id] = { clave: clave, abonos: guardados.slice() };
+      if (!p.saldo_capital) { cont.appendChild(h('div', { class: 'card vacio' }, (p.capital ? 'El capital de este préstamo ya se pagó' : 'Este préstamo no tiene dinero registrado') + ': no hay nada que planear.')); return null; }
+      var guardados, antes, ya, clave, b = borradores[p.id];
+      function leer(x) { p = x; guardados = abonosGuardados(p, mes); antes = guardados.length ? simular(p, mes, guardados) : null; ya = pagadoEn(p, mes, 'capital'); clave = mes + JSON.stringify(guardados); }
+      leer(p);
+      if (!b || b.clave !== clave) b = borradores[p.id] = { clave: clave, abonos: guardados.slice(), otro: false }; // otro: el guardado cambió mientras armaba este
       var sim = null, filas = [], limite = POR_TANDA, cierrePintado = '';
 
       // --- atajos ---
@@ -430,10 +459,16 @@
 
       // --- resultado y guardar ---
       var resultado = h('div', { class: 'plan-resultado', role: 'status' });
-      var volver = boton('Volver al guardado', 'volver', function () { b.abonos = guardados.slice(); pintarFilas(); decir(''); });
+      var volver = boton('Volver al guardado', 'volver', function () { b.abonos = guardados.slice(); b.otro = false; pintarFilas(); decir(''); });
       var guardar = UI.botonGuardar('Guardar plan', {
         accion: 'guardarPlan',
-        datos: function () { return { prestamo_id: p.id, filas: efectivos(sim).map(function (a, i) { return { periodo: masMeses(mes, i), abono_capital: a }; }) }; },
+        datos: function () {
+          if (U.deAntes()) {
+            ctx.releer().then(function () { guardar.yaLlego('Ya se ve el plan de ahora. Revíselo y toque Guardar plan.'); }, function () { /* no llegó: arriba lo dice */ });
+            UI.falta(true, 'Espere un momento: todavía se ve el plan de antes.');
+          }
+          return { prestamo_id: p.id, filas: efectivos(sim).map(function (a, i) { return { periodo: masMeses(mes, i), abono_capital: a }; }) };
+        },
         alGuardar: function (d) {
           delete borradores[p.id];
           recibir(d, 'Plan guardado. ' + (d.fin_estimado ? 'Si se cumple, ' + d.nombre + ' se termina de pagar en ' + mesTxt(d.fin_estimado) + '.' : 'Al terminar el plan todavía se deberían ' + U.cop(d.saldo_fin_plan) + '.'),
@@ -441,14 +476,16 @@
         }
       });
       guardar.setAttribute('data-accion', 'guardar-plan');
-      var botones = h('div', { class: 'plan-botones' }, antes ? volver : null, guardar), barra = UI.barraTotal(resultado, botones, guardar.mensajes);
+      var botones = h('div', { class: 'plan-botones' }, volver, guardar), barra = UI.barraTotal(resultado, botones, guardar.mensajes);
       function pintarBarra() {
         var hay = efectivos(sim), cambio = String(hay) !== String(antes ? efectivos(antes) : []), c = cambio && antes ? comparar(sim, antes) : { texto: '' };
         barra.classList.toggle('oculto', !hay.length);
         botones.classList.toggle('oculto', !cambio);
+        volver.classList.toggle('oculto', !antes);
         U.vaciar(resultado).appendChild(h('div', { class: 'plan-res-tit' }, h('b', null, sim.queda ? 'No alcanza a terminar' : 'Termina en ' + mesTxt(sim.fin || mes)), cambio ? U.sem('amarillo', 'Sin guardar') : null));
         resultado.appendChild(h('span', null, frase(nMeses(sim.meses) + ' · ' + U.cop(sim.intereses) + ' de intereses')));
         if (c.texto) resultado.appendChild(h('span', { class: 'plan-ahorro ' + c.clase }, frase(c.texto)));
+        if (cambio && b.otro) resultado.appendChild(h('span', { class: 'plan-ahorro negativo' }, 'En otro equipo guardaron un plan distinto: si guarda este, lo reemplaza.'));
       }
 
       cont.appendChild(h('div', { class: 'plan-dos' },
@@ -458,6 +495,15 @@
       cont.appendChild(barra);
       elegirAtajo('igual');
       pintarFilas();
+      return function (x) {
+        if (!x.saldo_capital) return false;
+        var armando = String(b.abonos) !== String(guardados);
+        leer(x);
+        if (b.clave !== clave) { b.clave = clave; if (armando) b.otro = true; else b.abonos = guardados.slice(); }
+        if (filas.length && filas.length === Math.min(b.abonos.length, limite)) calcular(); else pintarFilas();
+        if (!atajo.vacio()) verPista();
+        return true;
+      };
     }
 
     // ---------- pestaña: cómo vamos (plan contra real) ----------
@@ -484,18 +530,14 @@
       return f.periodo === mes ? U.sem('info', 'Por pagar') : U.sem('gris', 'Futuro');
     }
     function pintarReal(cont, p) {
-      if (!p.plan.length) {
-        cont.appendChild(h('div', { class: 'card vacio' }, 'Todavía no hay un plan con qué comparar. ', p.activo ? h('div', { class: 'mas' }, boton('Armar el plan', 'armar', function () { verPestana('plan'); })) : null));
-        return;
-      }
-      var c = comoVamos(p), esteMes = p.plan.filter(function (f) { return f.periodo <= mes; }).length, desde = Math.max(esteMes - 6, 0), hasta = Math.max(esteMes, Math.min(3, p.plan.length));
-      var zona = h('div', { class: 'card tabla' });
+      var masAntes = 0, masDespues = 0, zona = h('div', { class: 'card tabla' }); // los meses de más que pidió ver
       function par(real, plan, futuro) { return h('span', { class: 'plan-par' }, futuro ? U.cop(plan) : h('b', null, U.cop(real)), nota(futuro ? 'según el plan' : 'plan ' + U.cop(plan))); }
       function pintarTabla() {
+        var esteMes = p.plan.filter(function (f) { return f.periodo <= mes; }).length, desde = Math.max(esteMes - 6 - masAntes, 0), hasta = Math.max(esteMes, Math.min(3, p.plan.length)) + masDespues;
         var futuras = p.plan.length - hasta;
         U.vaciar(zona).appendChild(h('h2', null, 'Plan contra lo real'));
         zona.appendChild(h('p', { class: 'nota' }, 'En negrilla lo que de verdad se pagó y se debe. Debajo, lo que decía el plan.'));
-        if (desde) zona.appendChild(h('div', { class: 'mas' }, boton('Ver meses anteriores (' + desde + ')', 'ver-antes', function () { desde = Math.max(desde - POR_TANDA, 0); pintarTabla(); }, 'btn-peq')));
+        if (desde) zona.appendChild(h('div', { class: 'mas' }, boton('Ver meses anteriores (' + desde + ')', 'ver-antes', function () { masAntes += POR_TANDA; pintarTabla(); }, 'btn-peq')));
         zona.appendChild(P.tabla([
           { t: 'Mes', v: function (f) { return mesTxt(f.periodo); }, prin: true },
           { t: 'Estado', v: function (f) { return h('span', { class: 'plan-par' }, estado(f)); } },
@@ -503,22 +545,38 @@
           { t: 'Interés', v: function (f) { return par(f.real_interes, f.interes, f.periodo > mes); }, n: true },
           { t: 'Queda debiendo', v: function (f) { return par(f.real_saldo, f.saldo, f.real_saldo === null); }, n: true }
         ], p.plan.slice(desde, hasta)));
-        if (futuras > 0) zona.appendChild(h('div', { class: 'mas' }, boton('Ver los meses que faltan (' + futuras + ')', 'ver-futuros', function () { hasta += POR_TANDA; pintarTabla(); }, 'btn-peq')));
+        if (futuras > 0) zona.appendChild(h('div', { class: 'mas' }, boton('Ver los meses que faltan (' + futuras + ')', 'ver-futuros', function () { masDespues += POR_TANDA; pintarTabla(); }, 'btn-peq')));
       }
-      pintarTabla();
-      cont.appendChild(U.aviso(c[0], frase(c[1])));
-      cont.appendChild(h('section', { class: 'card pila' }, h('h2', null, 'Lo que se debe, mes a mes'), grafica(p, mes)));
-      cont.appendChild(zona);
+      function poner(x) {
+        p = x; U.vaciar(cont);
+        if (!p.plan.length) {
+          cont.appendChild(h('div', { class: 'card vacio' }, 'Todavía no hay un plan con qué comparar. ', p.activo ? h('div', { class: 'mas' }, boton('Armar el plan', 'armar', function () { verPestana('plan'); })) : null));
+          return true;
+        }
+        var c = comoVamos(p);
+        pintarTabla();
+        cont.appendChild(U.aviso(c[0], frase(c[1])));
+        cont.appendChild(h('section', { class: 'card pila' }, h('h2', null, 'Lo que se debe, mes a mes'), grafica(p, mes)));
+        cont.appendChild(zona);
+        return true;
+      }
+      poner(p);
+      return poner;
     }
 
     // ---------- pestaña: pagos ----------
     function pintarPagos(cont, p) {
-      var movs = p.pagos.map(function (x) { return Object.assign({ entro: 0 }, x); })
-        .concat(p.entradas.map(function (x) { return Object.assign({ interes: 0, capital: 0, entro: x.monto }, x); }))
-        .sort(function (a, b) { return a.fecha === b.fecha ? (a.id < b.id ? 1 : -1) : a.fecha < b.fecha ? 1 : -1; });
-      var buscado = ctx.params.pago || '', limite = Math.max(POR_TANDA, movs.map(function (x) { return x.id; }).indexOf(buscado) + 1), zona = h('div'), anulados = false, hayEntradas = p.entradas.length > 0;
+      var movs, hayEntradas, buscado = ctx.params.pago || '', limite, zona = h('div'), anulados = false;
+      function leer(x) {
+        p = x; hayEntradas = p.entradas.length > 0;
+        movs = p.pagos.map(function (x) { return Object.assign({ entro: 0 }, x); })
+          .concat(p.entradas.map(function (x) { return Object.assign({ interes: 0, capital: 0, entro: x.monto }, x); }))
+          .sort(function (a, b) { return a.fecha === b.fecha ? (a.id < b.id ? 1 : -1) : a.fecha < b.fecha ? 1 : -1; });
+      }
+      leer(p);
+      limite = Math.max(POR_TANDA, movs.map(function (x) { return x.id; }).indexOf(buscado) + 1);
       function texto(x) { return UI.norm([U.fecha(x.fecha), x.entro ? 'entro dinero' : 'pago', x.cuenta, x.nota, x.interes, x.capital, x.entro, U.cop(x.interes), U.cop(x.capital), U.cop(x.entro), x.usdt ? UI.usdt(x.usdt) : ''].join(' ')); }
-      var buscar = movs.length > 5 ? UI.buscador('Buscar por fecha, cuenta, valor o nota', function () { limite = POR_TANDA; ver(); }) : null;
+      var buscar = UI.buscador('Buscar por fecha, cuenta, valor o nota', function () { limite = POR_TANDA; ver(); }), cajaBuscar = h('div', { class: 'plan-buscar' }, buscar.nodo);
       function cols(conEntro, conBotones) {
         return [
           { t: 'Fecha', v: function (x) { return [U.fecha(x.fecha), x.entro ? nota('Entró dinero prestado') : null]; }, prin: true },
@@ -538,7 +596,8 @@
         return h('div', { class: 'plan-pagos' + (deAnulados ? ' plan-anulados' : '') }, t);
       }
       function ver() {
-        var partes = UI.norm(buscar ? buscar.valor() : '').split(' ').filter(Boolean);
+        cajaBuscar.classList.toggle('oculto', movs.length <= 5 && !buscar.valor());
+        var partes = UI.norm(buscar.valor()).split(' ').filter(Boolean);
         var hay = movs.filter(function (x) { var t = texto(x); return partes.every(function (q) { return t.indexOf(q) >= 0; }); });
         function suma(f) { var s = hay.reduce(function (a, x) { return a + f(x); }, 0); return s ? U.cop(s) : ''; }
         var pie = ['Total', suma(function (x) { return x.interes; }), suma(function (x) { return x.capital; }), suma(function (x) { return x.interes + x.capital; })]
@@ -551,7 +610,8 @@
         if (anulados) zona.appendChild(tablaPagos(l, true));
       }
       ver();
-      cont.appendChild(h('section', { class: 'card tabla' }, h('h2', null, 'Pagos y dinero recibido'), p.activo || !movs.length ? null : h('p', { class: 'nota' }, 'Para corregir un pago, primero vuelva a activar el préstamo.'), buscar ? h('div', { class: 'plan-buscar' }, buscar.nodo) : null, zona));
+      cont.appendChild(h('section', { class: 'card tabla' }, h('h2', null, 'Pagos y dinero recibido'), p.activo || !movs.length ? null : h('p', { class: 'nota' }, 'Para corregir un pago, primero vuelva a activar el préstamo.'), cajaBuscar, zona));
+      return function (x) { leer(x); ver(); return true; };
     }
 
     // ---------- formularios ----------
@@ -865,10 +925,6 @@
       ];
     }
 
-    pintar();
-    if (ctx.params.pago && pestanas) { // ese pago puede estar varias pantallas más abajo
-      var fila = pestanas.nodo.querySelector('tr.marcada');
-      (fila || pestanas.nodo).scrollIntoView({ block: fila ? 'center' : 'start' });
-    }
+    if (!verPago()) { pintar(); if (pago && pestanas) pestanas.nodo.scrollIntoView({ block: 'start' }); }
   }
 })();
